@@ -1,3 +1,11 @@
+# Carpetas no relacionadas con código (documentos, referencias, resultados)
+00_Referencias_Normativa/
+01_Documentacion_Oficial/
+02_Presentaciones/
+04_Memoria_Final/
+05_Resultados/
+Desarrollo de Commits.docx
+
 # Python
 __pycache__/
 *.py[cod]
