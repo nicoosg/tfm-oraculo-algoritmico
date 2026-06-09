@@ -4,7 +4,10 @@
 02_Presentaciones/
 04_Memoria_Final/
 05_Resultados/
-Desarrollo de Commits.docx
+# Documentos Word de seguimiento del proyecto (no son código)
+*.docx
+*.pptx
+*.pdf
 
 # Python
 __pycache__/
