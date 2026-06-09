@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+venv/
+.venv/
+env/
+.env
+
+# Jupyter Notebooks
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Datos grandes (no subir a GitHub)
+03_Desarrollo/datos/*.csv
+03_Desarrollo/datos/*.parquet
+03_Desarrollo/datos/*.json
+03_Desarrollo/datos/*.pkl
+03_Desarrollo/datos/*.feather
+
+# Resultados intermedios
+05_Resultados/logs/*.log
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs
+.vscode/settings.json
+.idea/
+*.suo
+*.user
+
+# Variables de entorno y claves API (NUNCA subir)
+.env
+.env.local
+secrets.py
+config_local.py
