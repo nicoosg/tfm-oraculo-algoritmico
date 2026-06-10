@@ -119,15 +119,17 @@ def construir_dataframe(mercados):
     df = pd.DataFrame(mercados)
 
     columnas_deseadas = [
-        "id",             # Identificador único del mercado
-        "question",       # Pregunta del mercado
-        "outcomes",       # Las dos opciones (Yes/No)
-        "outcomePrices",  # Precio final de cada opción al cierre
-        "volume",         # Volumen total negociado en USDC (clave para el análisis del codo)
-        "liquidity",      # Liquidez en el momento del cierre
-        "startDate",      # Cuándo empezó el mercado
-        "endDate",        # Cuándo se resolvió
-        "category",       # Categoría: Crypto, Sports, Politics...
+        "id",            # Identificador interno de la Gamma API
+        "conditionId",   # Identificador en la blockchain — necesario para la CLOB API (series de precios)
+        "clobTokenIds",  # IDs de los tokens YES y NO en el CLOB — alternativa al conditionId
+        "question",      # Pregunta del mercado
+        "outcomes",      # Las dos opciones (Yes/No)
+        "outcomePrices", # Precio final de cada opción al cierre
+        "volume",        # Volumen total negociado en USDC (clave para el análisis del codo)
+        "liquidity",     # Liquidez en el momento del cierre
+        "startDate",     # Cuándo empezó el mercado
+        "endDate",       # Cuándo se resolvió
+        "category",      # Categoría: Crypto, Sports, Politics...
     ]
 
     # Nos quedamos solo con las columnas que realmente existan en la respuesta
