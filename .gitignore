@@ -35,6 +35,8 @@ env/
 03_Desarrollo/datos/*.json
 03_Desarrollo/datos/*.pkl
 03_Desarrollo/datos/*.feather
+03_Desarrollo/datos/**/*.csv
+03_Desarrollo/datos/**/*.parquet
 
 # Resultados intermedios
 05_Resultados/logs/*.log
