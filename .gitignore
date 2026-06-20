@@ -9,6 +9,13 @@
 *.pptx
 *.pdf
 
+# Documentos de trabajo y notas (no son código)
+*.md
+!README.md
+
+# Scripts temporales de mantenimiento de documentos
+actualizar_hipotesis.py
+
 # Python
 __pycache__/
 *.py[cod]
