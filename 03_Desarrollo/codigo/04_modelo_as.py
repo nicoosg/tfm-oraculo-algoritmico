@@ -306,7 +306,7 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                     fill_usdc_real = min(TAM_ORDEN, Q_MAX - q)
                     if fill_usdc_real > 0:
                         q    += fill_usdc_real
-                        cash -= fill_usdc_real
+                        cash -= bid * fill_usdc_real  # pagamos precio bid real
                         fill_lado   = "buy"
                         fill_precio = bid
                         fill_usdc   = fill_usdc_real
@@ -317,7 +317,7 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                     fill_usdc_real = min(TAM_ORDEN, Q_MAX + q)
                     if fill_usdc_real > 0:
                         q    -= fill_usdc_real
-                        cash += fill_usdc_real
+                        cash += ask * fill_usdc_real  # recibimos precio ask real
                         fill_lado   = "sell"
                         fill_precio = ask
                         fill_usdc   = fill_usdc_real
