@@ -43,8 +43,8 @@ import time
 # ---------------------------------------------------------------------------
 
 ALPHA            = 1.0      # H-015/H-016: peso oracle BS (1 = solo BS)
-GAMMA            = 1.0      # H-021: aversion al riesgo (calibrar Fase 4)
-ETA              = 0.5      # H-021: penalizacion resolucion (calibrar Fase 4)
+GAMMA            = 0.10     # H-021: aversion al riesgo (calibrar Fase 4; grid: 0.01-0.50)
+ETA              = 0.05     # H-021: penalizacion resolucion (calibrar Fase 4; grid: 0.01-0.20)
 
 P_MIN            = 0.02     # H-020: precio minimo/maximo permitido [0.02, 0.98]
 T_MIN_ANIOS      = 1/8760   # H-010: minimo 1 hora antes de expiry (en anos)
@@ -124,6 +124,7 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
     r = (s
          - q_rel * GAMMA * sigma2 * t_restante
          - ETA * q_rel * p_riesgo)
+    r = float(np.clip(r, P_MIN, 1.0 - P_MIN))  # H-020: r no puede salir de [0.02, 0.98]
 
     # Spread optimo A-S: termino de aversion + termino de liquidez
     gamma_kappa = GAMMA / kappa
@@ -282,9 +283,9 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
         ask = cot["ask"]
         r   = cot["r"]
 
-        # Constraint de inventario: no comprar mas si ya en maximo; no vender si en minimo
-        bid_activo = (q < Q_MAX)
-        ask_activo = (q > -Q_MAX)
+        # Constraint de inventario + regla unilateral H-020
+        bid_activo = (q < Q_MAX) and (s >= P_MIN)          # no comprar si precio casi 0
+        ask_activo = (q > -Q_MAX) and (s <= 1.0 - P_MIN)  # no vender si precio casi 1
 
         # Procesar trades de esta hora (event-driven fills)
         fill_lado   = None
