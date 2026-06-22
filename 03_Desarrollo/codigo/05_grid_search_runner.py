@@ -113,15 +113,22 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback):
 
     if df_trades_mercado is not None and len(df_trades_mercado) > 0:
         # Trades como arrays numpy ordenados para searchsorted
-        trade_ts_ns = (df_trades_mercado['timestamp'].values * 1_000_000_000).astype('int64')
-        trade_ts_ns = np.sort(trade_ts_ns)
-        trade_price = df_trades_mercado['price'].values[np.argsort(
-            df_trades_mercado['timestamp'].values)]
+        orden = np.argsort(df_trades_mercado['timestamp'].values)
+        trade_ts_ns = (df_trades_mercado['timestamp'].values[orden] * 1_000_000_000).astype('int64')
+        trade_price = df_trades_mercado['price'].values[orden]
+        # side: 'sell' = vendedor cruza bid (fill compra), 'buy' = comprador cruza ask (fill venta)
+        if 'side' in df_trades_mercado.columns:
+            raw_side = df_trades_mercado['side'].values[orden]
+            # normalizar a minusculas; cadena vacia = cache sin side (fallback: permite ambos)
+            trade_side = np.array([str(s).lower() if s else '' for s in raw_side])
+        else:
+            trade_side = np.full(len(orden), '', dtype=object)  # fallback sin side
         tiene_trades = True
     else:
         tiene_trades = False
         trade_ts_ns = np.array([], dtype='int64')
         trade_price = np.array([], dtype='float64')
+        trade_side  = np.array([], dtype=object)
 
     q, cash, kappa = 0.0, 0.0, kappa_fallback
     pnl_serie       = []
@@ -168,14 +175,18 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback):
             j0 = np.searchsorted(trade_ts_ns, ts_i,           side='left')
             j1 = np.searchsorted(trade_ts_ns, ts_i + hora_ns, side='left')
             for j in range(j0, j1):
-                p = trade_price[j]
-                if p <= bid and q < Q_MAX and s >= P_MIN:
+                p   = trade_price[j]
+                sdj = trade_side[j]  # 'sell', 'buy', o '' (sin dato)
+                # H-023: side='sell' = vendedor cruza bid; side='buy' = comprador cruza ask
+                es_venta  = (sdj == 'sell') or (sdj == '')  # '' = fallback sin columna side
+                es_compra = (sdj == 'buy')  or (sdj == '')
+                if p <= bid and q < Q_MAX and s >= P_MIN and es_venta:
                     fill = min(TAM_ORDEN, Q_MAX - q)
-                    q += fill; cash -= bid * fill  # pagamos precio bid, no valor nominal
+                    q += fill; cash -= bid * fill
                     n_fills_buy += 1
-                elif p >= ask and q > -Q_MAX and s <= 1.0 - P_MIN:
+                elif p >= ask and q > -Q_MAX and s <= 1.0 - P_MIN and es_compra:
                     fill = min(TAM_ORDEN, Q_MAX + q)
-                    q -= fill; cash += ask * fill  # recibimos precio ask, no valor nominal
+                    q -= fill; cash += ask * fill
                     n_fills_sell += 1
 
         pnl_serie.append(cash + q * s)
@@ -244,7 +255,11 @@ n_dev  = int(len(df_validos) * 0.80)
 df_dev = df_validos.iloc[:n_dev].copy()
 print(f'Mercados desarrollo (80%): {len(df_dev)}')
 
-df_trades_all = pd.read_parquet(RUTA_TRADES, columns=['market_id', 'timestamp', 'price'])
+_trade_cols_disponibles = pd.read_parquet(RUTA_TRADES).columns.tolist()
+_trade_cols = [c for c in ['market_id', 'timestamp', 'price', 'side'] if c in _trade_cols_disponibles]
+df_trades_all = pd.read_parquet(RUTA_TRADES, columns=_trade_cols)
+if 'side' not in df_trades_all.columns:
+    print('AVISO: cache sin columna side — filtrado de fills por lado desactivado')
 grupos_trades = {str(mid): g.reset_index(drop=True)
                  for mid, g in df_trades_all.groupby('market_id')}
 print(f'Trades cargados: {len(df_trades_all):,}')

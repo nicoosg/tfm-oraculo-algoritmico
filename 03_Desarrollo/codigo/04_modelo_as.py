@@ -42,9 +42,9 @@ import time
 # PARAMETROS DEL MODELO (ver Hipotesis H-xxx en documentacion)
 # ---------------------------------------------------------------------------
 
-ALPHA            = 1.0      # H-015/H-016: peso oracle BS (1 = solo BS)
-GAMMA            = 0.10     # H-021: aversion al riesgo (calibrar Fase 4; grid: 0.01-0.50)
-ETA              = 0.05     # H-021: penalizacion resolucion (calibrar Fase 4; grid: 0.01-0.20)
+ALPHA            = 0.25     # H-015/H-016/H-017: 25% BS + 75% PM (decision Fase 4)
+GAMMA            = 1.00     # H-021: aversion al riesgo (calibrado Fase 4; optimo: 1.00-2.00)
+ETA              = 0.001    # H-021: penalizacion resolucion (calibrado Fase 4; optimo: 0.001-0.010)
 
 P_MIN            = 0.02     # H-020: precio minimo/maximo permitido [0.02, 0.98]
 T_MIN_ANIOS      = 1/8760   # H-010: minimo 1 hora antes de expiry (en anos)
@@ -154,12 +154,17 @@ def cargar_o_descargar_trades(market_ids):
     Intenta cargar trades desde cache local (datos/trades_raw.parquet).
     Si no existe, los descarga de HuggingFace y guarda la cache.
 
-    Devuelve DataFrame con columnas: market_id, timestamp, price
+    Devuelve DataFrame con columnas: market_id, timestamp, price, side
     """
+    COLS = ["market_id", "timestamp", "price", "side"]
+
     if os.path.exists(RUTA_TRADES_CACHE):
         print(f"Cargando trades desde cache: {RUTA_TRADES_CACHE}")
-        df = pd.read_parquet(RUTA_TRADES_CACHE, columns=["market_id", "timestamp", "price"])
-        # Filtrar solo mercados que necesitamos (por si la cache tiene mas)
+        cache_cols = pd.read_parquet(RUTA_TRADES_CACHE).columns.tolist()
+        cols_leer = [c for c in COLS if c in cache_cols]
+        df = pd.read_parquet(RUTA_TRADES_CACHE, columns=cols_leer)
+        if "side" not in df.columns:
+            print("  AVISO: cache sin columna 'side' — re-descargar para filtrado correcto")
         ids_str = [str(mid) for mid in market_ids]
         df = df[df["market_id"].isin(ids_str)].copy()
         print(f"  Trades cargados: {len(df):,}  |  Mercados: {df['market_id'].nunique()}")
@@ -177,7 +182,7 @@ def cargar_o_descargar_trades(market_ids):
             tabla = pq.read_table(
                 f,
                 filters=[("market_id", "in", ids_str)],
-                columns=["market_id", "timestamp", "price"]
+                columns=COLS
             )
         df = tabla.to_pandas()
     except Exception as e:
@@ -299,10 +304,15 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
             ]
 
             for _, trade in trades_hora.iterrows():
-                p_trade = float(trade["price"])
+                p_trade  = float(trade["price"])
+                # side: 'sell' = vendedor cruza nuestro bid, 'buy' = comprador cruza nuestro ask
+                # H-023: filtrar por lado del trade (perspectiva YES del dataset)
+                s_trade  = str(trade.get("side", "")).lower()
+                es_venta = (s_trade == "sell") or (s_trade == "")  # "" = sin columna side (fallback)
+                es_compra = (s_trade == "buy") or (s_trade == "")
 
-                if bid_activo and p_trade <= bid:
-                    # Fill de compra: alguien vende a nuestro bid
+                if bid_activo and p_trade <= bid and es_venta:
+                    # Fill de compra: vendedor cruza nuestro bid
                     fill_usdc_real = min(TAM_ORDEN, Q_MAX - q)
                     if fill_usdc_real > 0:
                         q    += fill_usdc_real
@@ -312,8 +322,8 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                         fill_usdc   = fill_usdc_real
                         bid_activo = (q < Q_MAX)
 
-                elif ask_activo and p_trade >= ask:
-                    # Fill de venta: alguien compra a nuestro ask
+                elif ask_activo and p_trade >= ask and es_compra:
+                    # Fill de venta: comprador cruza nuestro ask
                     fill_usdc_real = min(TAM_ORDEN, Q_MAX + q)
                     if fill_usdc_real > 0:
                         q    -= fill_usdc_real
@@ -441,8 +451,13 @@ if __name__ == "__main__":
             continue
 
         # Calcular metricas resumen
-        n_fills    = df_sim["fill_lado"].notna().sum()
-        pnl_final  = df_sim["pnl_mark"].iloc[-1]
+        n_fills = df_sim["fill_lado"].notna().sum()
+        # PnL final: usar precio_yes de la ultima fila del oracle como outcome real
+        # (mas preciso que s(t) que puede no haber convergido a 0/1 al cierre)
+        ultima = df_sim.iloc[-1]
+        cash_final = float(ultima["pnl_mark"]) - float(ultima["q"]) * float(ultima["s"])
+        outcome = float(np.clip(df_oracle["precio_yes"].iloc[-1], 0.0, 1.0))
+        pnl_final  = cash_final + float(ultima["q"]) * outcome
         retorno    = 100 * pnl_final / C_PAPER
         n_horas    = len(df_sim)
         n_buy      = (df_sim["fill_lado"] == "buy").sum()
