@@ -47,6 +47,8 @@ ETA_GRID        = [0.001, 0.005, 0.01, 0.02, 0.05]  # escala pequena porque /T-t
 # Multiplicadores del kappa_fallback per-mercado:
 # 0.1x = muy conservador (spread ancho), 1x = valor real, 2x = mas agresivo
 KAPPA_MULT_GRID = [0.1, 0.25, 0.5, 1.0, 2.0]
+# Umbral de mercado unilateral: por debajo no compra YES, por encima de 1-p_min no vende
+P_MIN_GRID      = [0.02, 0.05, 0.10]
 
 CARPETA_DATOS   = os.path.join(os.path.dirname(__file__), '..', 'datos')
 CARPETA_ORACLE  = os.path.join(CARPETA_DATOS, 'oracle')
@@ -72,7 +74,7 @@ def calcular_p_riesgo(s, q):
     return 0.0
 
 
-def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta):
+def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min=P_MIN):
     if t_restante < T_MIN_ANIOS or t_restante > T_MAX_ANIOS:
         return None
     if sigma2 <= 0 or kappa <= 0:
@@ -80,16 +82,16 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta):
     q_rel    = q / Q_MAX
     p_riesgo = calcular_p_riesgo(s, q)
     r     = s - q_rel * gamma * sigma2 * t_restante - eta * q_rel * p_riesgo
-    r     = float(np.clip(r, P_MIN, 1.0 - P_MIN))
+    r     = float(np.clip(r, p_min, 1.0 - p_min))
     delta = gamma * sigma2 * t_restante + (2.0 / gamma) * np.log(1.0 + gamma / kappa)
-    bid = max(P_MIN, min(1.0 - P_MIN, r - delta / 2.0))
-    ask = max(P_MIN, min(1.0 - P_MIN, r + delta / 2.0))
+    bid = max(p_min, min(1.0 - p_min, r - delta / 2.0))
+    ask = max(p_min, min(1.0 - p_min, r + delta / 2.0))
     if bid >= ask:
         return None
     return {'bid': bid, 'ask': ask}
 
 
-def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback):
+def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_min=P_MIN):
     """
     Devuelve un dict con la serie de PnL y estadisticas de fills/actividad.
     kappa_fallback: valor per-mercado * multiplicador del grid (trades/6h).
@@ -162,7 +164,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback):
             if n_ventana >= KAPPA_MIN_TRADES:
                 kappa = n_ventana / KAPPA_VENTANA_H
 
-        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta)
+        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min)
         if cot is None:
             pnl_serie.append(cash + q * s)
             continue
@@ -180,11 +182,11 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback):
                 # H-023: side='sell' = vendedor cruza bid; side='buy' = comprador cruza ask
                 es_venta  = (sdj == 'sell') or (sdj == '')  # '' = fallback sin columna side
                 es_compra = (sdj == 'buy')  or (sdj == '')
-                if p <= bid and q < Q_MAX and s >= P_MIN and es_venta:
+                if p <= bid and q < Q_MAX and s >= p_min and es_venta:
                     fill = min(TAM_ORDEN, Q_MAX - q)
                     q += fill; cash -= bid * fill
                     n_fills_buy += 1
-                elif p >= ask and q > -Q_MAX and s <= 1.0 - P_MIN and es_compra:
+                elif p >= ask and q > -Q_MAX and s <= 1.0 - p_min and es_compra:
                     fill = min(TAM_ORDEN, Q_MAX + q)
                     q -= fill; cash += ask * fill
                     n_fills_sell += 1
@@ -280,115 +282,117 @@ print(f'Kappa per-mercado: mediana={np.median(kappa_vals):.2f}  '
 archivos_oracle = {os.path.basename(f): f
                    for f in glob.glob(os.path.join(CARPETA_ORACLE, '*.csv'))}
 
-n_combos = len(GAMMA_GRID) * len(ETA_GRID) * len(KAPPA_MULT_GRID)
-print(f'Grid: {len(GAMMA_GRID)}g x {len(ETA_GRID)}e x {len(KAPPA_MULT_GRID)}k = {n_combos} combinaciones')
+n_combos = len(GAMMA_GRID) * len(ETA_GRID) * len(KAPPA_MULT_GRID) * len(P_MIN_GRID)
+print(f'Grid: {len(GAMMA_GRID)}g x {len(ETA_GRID)}e x {len(KAPPA_MULT_GRID)}k x {len(P_MIN_GRID)}p = {n_combos} combinaciones')
 print('-' * 65)
 
 resultados = []
 idx = 0
 
-for kappa_mult in KAPPA_MULT_GRID:
-    for gamma in GAMMA_GRID:
-        for eta in ETA_GRID:
-            idx += 1
-            t_combo = time.time()
+for p_min_val in P_MIN_GRID:
+    for kappa_mult in KAPPA_MULT_GRID:
+        for gamma in GAMMA_GRID:
+            for eta in ETA_GRID:
+                idx += 1
+                t_combo = time.time()
 
-            pnl_finales       = []
-            sharpes           = []
-            drawdowns         = []
-            fills_buy_total   = []
-            fills_sell_total  = []
-            horas_activas_pct = []
-            fills_totales     = []
+                pnl_finales       = []
+                sharpes           = []
+                drawdowns         = []
+                fills_buy_total   = []
+                fills_sell_total  = []
+                horas_activas_pct = []
+                fills_totales     = []
 
-            for _, row in df_dev.iterrows():
-                market_id   = str(row['market_id'])
-                fichero     = str(row.get('fichero_oracle', ''))
-                ruta_oracle = archivos_oracle.get(fichero)
-                if not ruta_oracle:
-                    continue
-                try:
-                    df_oracle = pd.read_csv(ruta_oracle, encoding='utf-8-sig')
-                except Exception:
-                    continue
+                for _, row in df_dev.iterrows():
+                    market_id   = str(row['market_id'])
+                    fichero     = str(row.get('fichero_oracle', ''))
+                    ruta_oracle = archivos_oracle.get(fichero)
+                    if not ruta_oracle:
+                        continue
+                    try:
+                        df_oracle = pd.read_csv(ruta_oracle, encoding='utf-8-sig')
+                    except Exception:
+                        continue
 
-                # Fallback calibrado: kappa real del mercado x multiplicador del grid
-                kappa_fb = kappa_por_mercado.get(market_id, np.median(kappa_vals)) * kappa_mult
+                    # Fallback calibrado: kappa real del mercado x multiplicador del grid
+                    kappa_fb = kappa_por_mercado.get(market_id, np.median(kappa_vals)) * kappa_mult
 
-                res = simular_mercado(df_oracle, grupos_trades.get(market_id),
-                                      gamma, eta, kappa_fb)
-                if res is None or len(res['pnl_serie']) < 2:
-                    continue
+                    res = simular_mercado(df_oracle, grupos_trades.get(market_id),
+                                          gamma, eta, kappa_fb, p_min_val)
+                    if res is None or len(res['pnl_serie']) < 2:
+                        continue
 
-                pnl_serie = res['pnl_serie']
-                pnl_finales.append(pnl_serie[-1])
-                sharpes.append(sharpe_ratio(pnl_serie))
-                drawdowns.append(max_drawdown(pnl_serie))
+                    pnl_serie = res['pnl_serie']
+                    pnl_finales.append(pnl_serie[-1])
+                    sharpes.append(sharpe_ratio(pnl_serie))
+                    drawdowns.append(max_drawdown(pnl_serie))
 
-                n_buy  = res['n_fills_buy']
-                n_sell = res['n_fills_sell']
-                n_fills = n_buy + n_sell
-                fills_buy_total.append(n_buy)
-                fills_sell_total.append(n_sell)
-                fills_totales.append(n_fills)
+                    n_buy  = res['n_fills_buy']
+                    n_sell = res['n_fills_sell']
+                    n_fills = n_buy + n_sell
+                    fills_buy_total.append(n_buy)
+                    fills_sell_total.append(n_sell)
+                    fills_totales.append(n_fills)
 
-                if res['n_horas_total'] > 0:
-                    horas_activas_pct.append(res['n_horas_activas'] / res['n_horas_total'])
+                    if res['n_horas_total'] > 0:
+                        horas_activas_pct.append(res['n_horas_activas'] / res['n_horas_total'])
 
-            # --- Metricas agregadas ---
-            n_m = len(pnl_finales)
+                # --- Metricas agregadas ---
+                n_m = len(pnl_finales)
 
-            sharpe_medio      = float(np.mean(sharpes))      if sharpes      else 0.0
-            pnl_medio         = float(np.mean(pnl_finales))  if pnl_finales  else 0.0
-            pnl_mediana       = float(np.median(pnl_finales)) if pnl_finales else 0.0
-            pct_positivos     = float(np.mean([p > 0 for p in pnl_finales])) if pnl_finales else 0.0
-            cvar_10           = cvar(pnl_finales, q=0.10)
-            drawdown_medio    = float(np.mean(drawdowns))    if drawdowns    else 0.0
-            drawdown_max_val  = float(np.max(drawdowns))     if drawdowns    else 0.0
-            fills_medio       = float(np.mean(fills_totales)) if fills_totales else 0.0
-            pct_activas       = float(np.mean(horas_activas_pct)) if horas_activas_pct else 0.0
+                sharpe_medio      = float(np.mean(sharpes))      if sharpes      else 0.0
+                pnl_medio         = float(np.mean(pnl_finales))  if pnl_finales  else 0.0
+                pnl_mediana       = float(np.median(pnl_finales)) if pnl_finales else 0.0
+                pct_positivos     = float(np.mean([p > 0 for p in pnl_finales])) if pnl_finales else 0.0
+                cvar_10           = cvar(pnl_finales, q=0.10)
+                drawdown_medio    = float(np.mean(drawdowns))    if drawdowns    else 0.0
+                drawdown_max_val  = float(np.max(drawdowns))     if drawdowns    else 0.0
+                fills_medio       = float(np.mean(fills_totales)) if fills_totales else 0.0
+                pct_activas       = float(np.mean(horas_activas_pct)) if horas_activas_pct else 0.0
 
-            # Ratio B/S: 1.0 = perfectamente balanceado; 0 o inf = todo un lado
-            total_buy  = sum(fills_buy_total)
-            total_sell = sum(fills_sell_total)
-            if total_buy + total_sell > 0:
-                ratio_bs = total_buy / (total_buy + total_sell)  # [0,1]; 0.5 = equilibrado
-            else:
-                ratio_bs = np.nan
+                # Ratio B/S: 1.0 = perfectamente balanceado; 0 o inf = todo un lado
+                total_buy  = sum(fills_buy_total)
+                total_sell = sum(fills_sell_total)
+                if total_buy + total_sell > 0:
+                    ratio_bs = total_buy / (total_buy + total_sell)
+                else:
+                    ratio_bs = np.nan
 
-            # PnL por fill (solo mercados con al menos 1 fill)
-            pnl_fill_pares = [(pnl_finales[i], fills_totales[i])
-                              for i in range(n_m) if fills_totales[i] > 0]
-            if pnl_fill_pares:
-                pnl_por_fill = float(np.mean([p / f for p, f in pnl_fill_pares]))
-            else:
-                pnl_por_fill = np.nan
+                # PnL por fill (solo mercados con al menos 1 fill)
+                pnl_fill_pares = [(pnl_finales[i], fills_totales[i])
+                                  for i in range(n_m) if fills_totales[i] > 0]
+                if pnl_fill_pares:
+                    pnl_por_fill = float(np.mean([p / f for p, f in pnl_fill_pares]))
+                else:
+                    pnl_por_fill = np.nan
 
-            resultados.append({
-                'gamma':            gamma,
-                'eta':              eta,
-                'kappa_mult':       kappa_mult,
-                'sharpe_medio':     round(sharpe_medio, 4),
-                'pnl_medio':        round(pnl_medio, 4),
-                'pnl_mediana':      round(pnl_mediana, 4),
-                'pct_positivos':    round(pct_positivos, 3),
-                'cvar_10':          round(cvar_10, 4),
-                'drawdown_medio':   round(drawdown_medio, 4),
-                'drawdown_max':     round(drawdown_max_val, 4),
-                'ratio_fills_bs':   round(ratio_bs, 4) if not np.isnan(ratio_bs) else None,
-                'pnl_por_fill':     round(pnl_por_fill, 4) if not np.isnan(pnl_por_fill) else None,
-                'pct_horas_activas': round(pct_activas, 4),
-                'fills_medio':      round(fills_medio, 2),
-                'n_mercados':       n_m,
-            })
+                resultados.append({
+                    'p_min':            p_min_val,
+                    'gamma':            gamma,
+                    'eta':              eta,
+                    'kappa_mult':       kappa_mult,
+                    'sharpe_medio':     round(sharpe_medio, 4),
+                    'pnl_medio':        round(pnl_medio, 4),
+                    'pnl_mediana':      round(pnl_mediana, 4),
+                    'pct_positivos':    round(pct_positivos, 3),
+                    'cvar_10':          round(cvar_10, 4),
+                    'drawdown_medio':   round(drawdown_medio, 4),
+                    'drawdown_max':     round(drawdown_max_val, 4),
+                    'ratio_fills_bs':   round(ratio_bs, 4) if not np.isnan(ratio_bs) else None,
+                    'pnl_por_fill':     round(pnl_por_fill, 4) if not np.isnan(pnl_por_fill) else None,
+                    'pct_horas_activas': round(pct_activas, 4),
+                    'fills_medio':      round(fills_medio, 2),
+                    'n_mercados':       n_m,
+                })
 
-            elapsed  = time.time() - t_combo
-            restante = (time.time() - t0) / idx * (n_combos - idx)
-            print(f'[{idx:>3}/{n_combos}] g={gamma:.2f} e={eta:.2f} k={kappa_mult:.2f}  '
-                  f'Sharpe={sharpe_medio:+.3f}  PnL={pnl_medio:+.1f}  '
-                  f'%pos={100*pct_positivos:.0f}%  CVaR={cvar_10:+.1f}  '
-                  f'DD={drawdown_medio:.1f}  B/(B+S)={ratio_bs:.2f}  '
-                  f'({elapsed:.0f}s, ~{restante/60:.0f}min rest.)')
+                elapsed  = time.time() - t_combo
+                restante = (time.time() - t0) / idx * (n_combos - idx)
+                print(f'[{idx:>3}/{n_combos}] p={p_min_val:.2f} g={gamma:.2f} e={eta:.3f} k={kappa_mult:.2f}  '
+                      f'Sharpe={sharpe_medio:+.3f}  PnL={pnl_medio:+.1f}  '
+                      f'%pos={100*pct_positivos:.0f}%  CVaR={cvar_10:+.1f}  '
+                      f'DD={drawdown_medio:.1f}  B/(B+S)={ratio_bs:.2f}  '
+                      f'({elapsed:.0f}s, ~{restante/60:.0f}min rest.)')
 
 df_grid = pd.DataFrame(resultados)
 df_grid.to_csv(RUTA_RESULTADOS, index=False, encoding='utf-8-sig')
@@ -402,11 +406,11 @@ metricas_min = ['cvar_10', 'drawdown_medio', 'drawdown_max']
 for m in metricas_max:
     if df_grid[m].notna().any():
         fila = df_grid.loc[df_grid[m].idxmax()]
-        print(f'  {m:<22} -> g={fila["gamma"]:.2f} e={fila["eta"]:.2f} k={fila["kappa_mult"]:.2f}  ({fila[m]:+.4f})')
+        print(f'  {m:<22} -> p={fila["p_min"]:.2f} g={fila["gamma"]:.2f} e={fila["eta"]:.3f} k={fila["kappa_mult"]:.2f}  ({fila[m]:+.4f})')
 for m in metricas_min:
     if df_grid[m].notna().any():
         fila = df_grid.loc[df_grid[m].idxmin()]
-        print(f'  {m:<22} -> g={fila["gamma"]:.2f} e={fila["eta"]:.2f} k={fila["kappa_mult"]:.2f}  ({fila[m]:+.4f})')
+        print(f'  {m:<22} -> p={fila["p_min"]:.2f} g={fila["gamma"]:.2f} e={fila["eta"]:.3f} k={fila["kappa_mult"]:.2f}  ({fila[m]:+.4f})')
 print('=' * 65)
 
 # Heatmaps: una pagina (PNG) por valor de kappa_mult, mostrando gamma x eta
@@ -422,32 +426,35 @@ metricas_plot = [
     ('pct_horas_activas', '% horas activas',   'RdYlGn', None),
 ]
 
-for km in KAPPA_MULT_GRID:
-    sub = df_grid[df_grid['kappa_mult'] == km]
-    fig, axes = plt.subplots(2, 4, figsize=(24, 10))
-    fig.suptitle(f'Grid gamma x eta  |  kappa_mult={km}x (kappa_fallback = {km}x kappa_mercado)',
-                 fontsize=13)
-    axes = axes.flatten()
-
-    for i, (col, titulo, cmap, center) in enumerate(metricas_plot):
-        if sub[col].isna().all():
-            axes[i].set_visible(False)
+for pm in P_MIN_GRID:
+    for km in KAPPA_MULT_GRID:
+        sub = df_grid[(df_grid['p_min'] == pm) & (df_grid['kappa_mult'] == km)]
+        if sub.empty:
             continue
-        tabla = sub.pivot(index='gamma', columns='eta', values=col)
-        fmt = '.3f' if 'pct' in col or 'ratio' in col else '+.1f'
-        sns.heatmap(tabla, ax=axes[i], annot=True, fmt=fmt,
-                    cmap=cmap, center=center,
-                    xticklabels=[f'e={v}' for v in ETA_GRID],
-                    yticklabels=[f'g={v}' for v in GAMMA_GRID])
-        axes[i].set_title(titulo)
-        axes[i].set_xlabel('eta')
-        axes[i].set_ylabel('gamma')
+        fig, axes = plt.subplots(2, 4, figsize=(24, 10))
+        fig.suptitle(f'Grid gamma x eta  |  p_min={pm}  kappa_mult={km}x',
+                     fontsize=13)
+        axes = axes.flatten()
 
-    plt.tight_layout()
-    ruta_png = RUTA_HEATMAP.replace('.png', f'_k{km}.png')
-    plt.savefig(ruta_png, dpi=150, bbox_inches='tight')
-    plt.close()
-    print(f'Heatmap guardado: {ruta_png}')
+        for i, (col, titulo, cmap, center) in enumerate(metricas_plot):
+            if sub[col].isna().all():
+                axes[i].set_visible(False)
+                continue
+            tabla = sub.pivot(index='gamma', columns='eta', values=col)
+            fmt = '.3f' if 'pct' in col or 'ratio' in col else '+.1f'
+            sns.heatmap(tabla, ax=axes[i], annot=True, fmt=fmt,
+                        cmap=cmap, center=center,
+                        xticklabels=[f'e={v}' for v in ETA_GRID],
+                        yticklabels=[f'g={v}' for v in GAMMA_GRID])
+            axes[i].set_title(titulo)
+            axes[i].set_xlabel('eta')
+            axes[i].set_ylabel('gamma')
+
+        plt.tight_layout()
+        ruta_png = RUTA_HEATMAP.replace('.png', f'_p{pm}_k{km}.png')
+        plt.savefig(ruta_png, dpi=150, bbox_inches='tight')
+        plt.close()
+        print(f'Heatmap guardado: {ruta_png}')
 
 total = time.time() - t0
 print(f'Tiempo total: {total/3600:.1f}h ({total/60:.0f} min)')
