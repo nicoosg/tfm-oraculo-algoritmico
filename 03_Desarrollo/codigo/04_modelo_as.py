@@ -330,7 +330,17 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                         fill_lado   = "buy"
                         fill_precio = bid
                         fill_usdc   = fill_usdc_real
-                        bid_activo = (q < Q_MAX)
+                        # Recalcular cotizaciones con nuevo q: impide que traders
+                        # informados consecutivos se beneficien de cotizaciones obsoletas
+                        _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa)
+                        if _cot is None:
+                            bid = ask = None
+                            bid_activo = ask_activo = False
+                        else:
+                            bid = _cot["bid"]
+                            ask = _cot["ask"]
+                            bid_activo = bid is not None and (q < Q_MAX) and (s >= P_MIN)
+                            ask_activo = ask is not None and (q > -Q_MAX) and (s <= 1.0 - P_MIN)
 
                 elif ask_activo and p_trade >= ask and es_compra:
                     # Fill de venta: comprador cruza nuestro ask
@@ -341,7 +351,15 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                         fill_lado   = "sell"
                         fill_precio = ask
                         fill_usdc   = fill_usdc_real
-                        ask_activo = (q > -Q_MAX)
+                        _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa)
+                        if _cot is None:
+                            bid = ask = None
+                            bid_activo = ask_activo = False
+                        else:
+                            bid = _cot["bid"]
+                            ask = _cot["ask"]
+                            bid_activo = bid is not None and (q < Q_MAX) and (s >= P_MIN)
+                            ask_activo = ask is not None and (q > -Q_MAX) and (s <= 1.0 - P_MIN)
 
         pnl_mark = cash + q * s  # PnL marcado a mercado
 

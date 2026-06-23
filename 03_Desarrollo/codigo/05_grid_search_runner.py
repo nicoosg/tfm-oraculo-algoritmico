@@ -200,10 +200,25 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
                     fill = min(TAM_ORDEN, Q_MAX - q)
                     q += fill; cash -= bid * fill
                     n_fills_buy += 1
+                    # Recalcular con nuevo q: cada fill cambia el inventario y por tanto
+                    # r_raw, bid y ask. Esto impide que traders informados consecutivos
+                    # en la misma hora se beneficien de cotizaciones obsoletas.
+                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min)
+                    if _cot is None:
+                        bid = ask = None
+                    else:
+                        bid = _cot['bid']
+                        ask = _cot['ask']
                 elif ask is not None and p >= ask and q > -Q_MAX and s <= 1.0 - p_min and es_compra:
                     fill = min(TAM_ORDEN, Q_MAX + q)
                     q -= fill; cash += ask * fill
                     n_fills_sell += 1
+                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min)
+                    if _cot is None:
+                        bid = ask = None
+                    else:
+                        bid = _cot['bid']
+                        ask = _cot['ask']
 
         pnl_serie.append(cash + q * s)
 
@@ -223,12 +238,19 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
     }
 
 
-def sharpe_ratio(pnl_serie):
+def ir_local(pnl_serie):
+    """
+    Information Ratio local (por mercado). NO es el Sharpe estandar.
+    Formula: mean(diff(PnL_USDC)) / std(diff(PnL_USDC))
+    - No esta anualizado (diff es cambio por hora, no retorno % anual)
+    - Incluye revalorizacion pasiva de inventario (no solo fills)
+    - Sirve unicamente para ranking interno entre combinaciones de parametros
+    """
     if len(pnl_serie) < 2:
         return 0.0
-    retornos = np.diff(pnl_serie)
-    std = np.std(retornos)
-    return float(np.mean(retornos) / std) if std > 0 else 0.0
+    diff = np.diff(pnl_serie)
+    std = np.std(diff)
+    return float(np.mean(diff) / std) if std > 0 else 0.0
 
 
 def max_drawdown(pnl_serie):
@@ -311,7 +333,7 @@ for p_min_val in P_MIN_GRID:
                 t_combo = time.time()
 
                 pnl_finales       = []
-                sharpes           = []
+                irs               = []
                 drawdowns         = []
                 fills_buy_total   = []
                 fills_sell_total  = []
@@ -339,7 +361,7 @@ for p_min_val in P_MIN_GRID:
 
                     pnl_serie = res['pnl_serie']
                     pnl_finales.append(pnl_serie[-1])
-                    sharpes.append(sharpe_ratio(pnl_serie))
+                    irs.append(ir_local(pnl_serie))
                     drawdowns.append(max_drawdown(pnl_serie))
 
                     n_buy  = res['n_fills_buy']
@@ -355,7 +377,7 @@ for p_min_val in P_MIN_GRID:
                 # --- Metricas agregadas ---
                 n_m = len(pnl_finales)
 
-                sharpe_medio      = float(np.mean(sharpes))      if sharpes      else 0.0
+                ir_local_medio    = float(np.mean(irs))          if irs          else 0.0
                 pnl_medio         = float(np.mean(pnl_finales))  if pnl_finales  else 0.0
                 pnl_mediana       = float(np.median(pnl_finales)) if pnl_finales else 0.0
                 pct_positivos     = float(np.mean([p > 0 for p in pnl_finales])) if pnl_finales else 0.0
@@ -386,7 +408,7 @@ for p_min_val in P_MIN_GRID:
                     'gamma':            gamma,
                     'eta':              eta,
                     'kappa_mult':       kappa_mult,
-                    'sharpe_medio':     round(sharpe_medio, 4),
+                    'ir_local_medio':   round(ir_local_medio, 4),
                     'pnl_medio':        round(pnl_medio, 4),
                     'pnl_mediana':      round(pnl_mediana, 4),
                     'pct_positivos':    round(pct_positivos, 3),
@@ -403,7 +425,7 @@ for p_min_val in P_MIN_GRID:
                 elapsed  = time.time() - t_combo
                 restante = (time.time() - t0) / idx * (n_combos - idx)
                 print(f'[{idx:>3}/{n_combos}] p={p_min_val:.2f} g={gamma:.2f} e={eta:.3f} k={kappa_mult:.2f}  '
-                      f'Sharpe={sharpe_medio:+.3f}  PnL={pnl_medio:+.1f}  '
+                      f'IR={ir_local_medio:+.3f}  PnL={pnl_medio:+.1f}  '
                       f'%pos={100*pct_positivos:.0f}%  CVaR={cvar_10:+.1f}  '
                       f'DD={drawdown_medio:.1f}  B/(B+S)={ratio_bs:.2f}  '
                       f'({elapsed:.0f}s, ~{restante/60:.0f}min rest.)')
@@ -415,7 +437,7 @@ print(f'\nResultados guardados: {RUTA_RESULTADOS}')
 # Resumen de la mejor combinacion segun cada metrica individual
 print('\n' + '=' * 65)
 print('MEJOR COMBINACION POR CADA METRICA:')
-metricas_max = ['sharpe_medio', 'pnl_medio', 'pnl_mediana', 'pct_positivos', 'pnl_por_fill', 'pct_horas_activas']
+metricas_max = ['ir_local_medio', 'pnl_medio', 'pnl_mediana', 'pct_positivos', 'pnl_por_fill', 'pct_horas_activas']
 metricas_min = ['cvar_10', 'drawdown_medio', 'drawdown_max']
 for m in metricas_max:
     if df_grid[m].notna().any():
@@ -430,7 +452,7 @@ print('=' * 65)
 # Heatmaps: una pagina (PNG) por valor de kappa_mult, mostrando gamma x eta
 # Metrica principal: Sharpe y PnL en cada pagina
 metricas_plot = [
-    ('sharpe_medio',   'Sharpe Ratio',        'RdYlGn', 0),
+    ('ir_local_medio', 'IR local (ranking)',   'RdYlGn', 0),
     ('pnl_medio',      'PnL medio (USDC)',     'RdYlGn', 0),
     ('pct_positivos',  '% positivos',          'RdYlGn', None),
     ('cvar_10',        'CVaR 10%',             'RdYlGn', None),
