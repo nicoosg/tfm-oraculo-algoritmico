@@ -1,24 +1,23 @@
 """
-SCRIPT 05 — RUNNER DEL GRID SEARCH 4D gamma x eta x kappa x p_min
-===================================================================
+SCRIPT 05 — RUNNER DEL GRID SEARCH 4D gamma x eta x delta_min x p_min (v5)
+============================================================================
 Grid search 5x5x5x3 = 375 combinaciones sobre el 80% de desarrollo.
 
-NOVEDAD v2: kappa_fallback per-mercado + kappa en el grid.
-  - kappa_fallback por mercado = trades_totales / duracion_total_horas
-    (calibrado sobre datos reales, ~30-300 trades/6h segun el mercado)
-  - El grid explora multiplicadores de ese fallback: kappa_mult en KAPPA_GRID
-  - kappa_usado = kappa_mercado * kappa_mult cuando no hay trades suficientes
+NOVEDAD v2: kappa_fallback per-mercado calibrado sobre datos reales.
+NOVEDAD v3 (Opcion C): supresion de lado bid/ask en lugar de clip al floor.
+NOVEDAD v4: recalculo intra-hora tras cada fill (proteccion vs informados).
+NOVEDAD v5 (FIX CRITICO): correccion de unidades de kappa + parametro delta_min.
+  - BUG ANTERIOR: kappa en trades/hora pero formula A-S requiere mismas unidades que T-t.
+    Con kappa=1 t/h: termino liquidez = 138% → spread absurdo. El grid compensaba
+    buscando kappa_mult=0.1 para reducir kappa, pero el error de unidades permanecia.
+  - FIX: kappa_year = kappa_hora * 8760. El termino de liquidez pasa a ser ~0.02%
+    (practicamnete nulo), y el spread queda dominado por gamma*sigma2*(T-t).
+  - NUEVO PARAMETRO delta_min: spread minimo garantizado. Reemplaza kappa_mult en el grid
+    porque kappa_mult ya no tiene efecto real sobre el spread con las unidades correctas.
+    delta_min protege contra fills adversos cuando (T-t)→0 cerca del vencimiento.
 
-NOVEDAD v3 (Opcion C): supresion de lado bid/ask por inventario cerca del vencimiento.
-  - calcular_cotizaciones ya no clipa r a [p_min, 1-p_min] antes de calcular bid/ask.
-  - Si bid_raw = r_raw - delta/2 < p_min: el bid se suprime (no se cotiza ese lado).
-  - Si ask_raw = r_raw + delta/2 > 1-p_min: el ask se suprime.
-  - Esto permite a eta actuar como freno real de inventario cerca del vencimiento:
-    con eta suficientemente alto y q grande, r_raw cae por debajo del umbral y el
-    modelo deja de comprar YES activamente.
-
-Metricas por combinacion (gamma, eta, kappa_mult, p_min):
-  sharpe_medio, pnl_medio, pnl_mediana, pct_positivos, cvar_10,
+Metricas por combinacion (gamma, eta, delta_min, p_min):
+  calmar, ir_local_medio, pnl_medio, pnl_mediana, pct_positivos, cvar_10,
   drawdown_medio, drawdown_max, ratio_fills_bs, pnl_por_fill,
   pct_horas_activas, fills_medio, n_mercados
 """
@@ -50,11 +49,11 @@ F_MERCADO        = 0.10
 TAM_ORDEN        = 10.0
 Q_MAX            = C_PAPER * F_MERCADO
 
-GAMMA_GRID      = [0.10, 0.25, 0.50, 1.00, 2.00]  # rango donde g*s2*(T-t) compite con 2/k
-ETA_GRID        = [0.001, 0.005, 0.01, 0.02, 0.05]  # con supresion de bid activa, valores altos protegen cerca del vencimiento
-# Multiplicadores del kappa_fallback per-mercado:
-# 0.1x = muy conservador (spread ancho), 1x = valor real, 2x = mas agresivo
-KAPPA_MULT_GRID = [0.1, 0.25, 0.5, 1.0, 2.0]
+GAMMA_GRID      = [0.10, 0.25, 0.50, 1.00, 2.00]   # aversion al riesgo: controla spread = gamma*sigma2*(T-t)
+ETA_GRID        = [0.001, 0.005, 0.01, 0.02, 0.05]  # penalizacion inventario cerca del vencimiento
+# Spread minimo garantizado: floor que protege cuando gamma*sigma2*(T-t)→0 cerca del vencimiento.
+# Reemplaza kappa_mult (eliminado en v5: el termino de liquidez es ~0.02% con unidades correctas).
+DELTA_MIN_GRID  = [0.02, 0.05, 0.08, 0.12, 0.20]
 # Umbral de mercado unilateral: por debajo no compra YES, por encima de 1-p_min no vende
 P_MIN_GRID      = [0.02, 0.05, 0.10]
 
@@ -82,7 +81,7 @@ def calcular_p_riesgo(s, q):
     return 0.0
 
 
-def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min=P_MIN):
+def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min=P_MIN, delta_min=0.05):
     if t_restante < T_MIN_ANIOS or t_restante > T_MAX_ANIOS:
         return None
     if sigma2 <= 0 or kappa <= 0:
@@ -91,7 +90,10 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min=P_M
     p_riesgo = calcular_p_riesgo(s, q)
     # r sin clip: se permite que baje de p_min para activar supresion de bid
     r_raw = s - q_rel * gamma * sigma2 * t_restante - eta * q_rel * p_riesgo
-    delta = gamma * sigma2 * t_restante + (2.0 / gamma) * np.log(1.0 + gamma / kappa)
+    # Unidades: kappa en trades/hora, t_restante en anos → convertir a trades/ano
+    kappa_year = kappa * 8760.0
+    delta_raw = gamma * sigma2 * t_restante + (2.0 / gamma) * np.log(1.0 + gamma / kappa_year)
+    delta = max(delta_raw, delta_min)  # floor: protege cerca del vencimiento cuando T-t→0
     bid_raw = r_raw - delta / 2.0
     ask_raw = r_raw + delta / 2.0
     # Suprimir lado si el precio reserva queda fuera del rango [p_min, 1-p_min]
@@ -104,10 +106,11 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min=P_M
     return {'bid': bid, 'ask': ask}
 
 
-def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_min=P_MIN):
+def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_min=P_MIN, delta_min=0.05):
     """
     Devuelve un dict con la serie de PnL y estadisticas de fills/actividad.
-    kappa_fallback: valor per-mercado * multiplicador del grid (trades/6h).
+    kappa_fallback: valor per-mercado en trades/hora (la conversion a trades/ano ocurre en calcular_cotizaciones).
+    delta_min: spread minimo garantizado (buscado en el grid).
     Optimizado: usa np.searchsorted O(log n).
     """
     df_o = df_oracle.copy()
@@ -177,7 +180,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
             if n_ventana >= KAPPA_MIN_TRADES:
                 kappa = n_ventana / KAPPA_VENTANA_H
 
-        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min)
+        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min)
         if cot is None:
             pnl_serie.append(cash + q * s)
             continue
@@ -203,7 +206,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
                     # Recalcular con nuevo q: cada fill cambia el inventario y por tanto
                     # r_raw, bid y ask. Esto impide que traders informados consecutivos
                     # en la misma hora se beneficien de cotizaciones obsoletas.
-                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min)
+                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min)
                     if _cot is None:
                         bid = ask = None
                     else:
@@ -213,7 +216,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
                     fill = min(TAM_ORDEN, Q_MAX + q)
                     q -= fill; cash += ask * fill
                     n_fills_sell += 1
-                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min)
+                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min)
                     if _cot is None:
                         bid = ask = None
                     else:
@@ -281,7 +284,7 @@ def cvar(valores, q=0.10):
 # ---------------------------------------------------------------------------
 
 print('=' * 65)
-print('SCRIPT 05 - GRID SEARCH 4D gamma x eta x kappa x p_min (v3: supresion bid/ask)')
+print('SCRIPT 05 - GRID SEARCH 4D gamma x eta x delta_min x p_min (v5: fix unidades kappa)')
 print('=' * 65)
 t0 = time.time()
 
@@ -318,15 +321,15 @@ print(f'Kappa per-mercado: mediana={np.median(kappa_vals):.2f}  '
 archivos_oracle = {os.path.basename(f): f
                    for f in glob.glob(os.path.join(CARPETA_ORACLE, '*.csv'))}
 
-n_combos = len(GAMMA_GRID) * len(ETA_GRID) * len(KAPPA_MULT_GRID) * len(P_MIN_GRID)
-print(f'Grid: {len(GAMMA_GRID)}g x {len(ETA_GRID)}e x {len(KAPPA_MULT_GRID)}k x {len(P_MIN_GRID)}p = {n_combos} combinaciones')
+n_combos = len(GAMMA_GRID) * len(ETA_GRID) * len(DELTA_MIN_GRID) * len(P_MIN_GRID)
+print(f'Grid: {len(GAMMA_GRID)}g x {len(ETA_GRID)}e x {len(DELTA_MIN_GRID)}dm x {len(P_MIN_GRID)}p = {n_combos} combinaciones')
 print('-' * 65)
 
 resultados = []
 idx = 0
 
 for p_min_val in P_MIN_GRID:
-    for kappa_mult in KAPPA_MULT_GRID:
+    for delta_min_val in DELTA_MIN_GRID:
         for gamma in GAMMA_GRID:
             for eta in ETA_GRID:
                 idx += 1
@@ -351,11 +354,11 @@ for p_min_val in P_MIN_GRID:
                     except Exception:
                         continue
 
-                    # Fallback calibrado: kappa real del mercado x multiplicador del grid
-                    kappa_fb = kappa_por_mercado.get(market_id, np.median(kappa_vals)) * kappa_mult
+                    # Kappa per-mercado en trades/hora (la conversion a t/año ocurre en calcular_cotizaciones)
+                    kappa_fb = kappa_por_mercado.get(market_id, np.median(kappa_vals))
 
                     res = simular_mercado(df_oracle, grupos_trades.get(market_id),
-                                          gamma, eta, kappa_fb, p_min_val)
+                                          gamma, eta, kappa_fb, p_min_val, delta_min_val)
                     if res is None or len(res['pnl_serie']) < 2:
                         continue
 
@@ -387,6 +390,10 @@ for p_min_val in P_MIN_GRID:
                 fills_medio       = float(np.mean(fills_totales)) if fills_totales else 0.0
                 pct_activas       = float(np.mean(horas_activas_pct)) if horas_activas_pct else 0.0
 
+                # Calmar ratio: metrica principal. pnl_medio / |cvar_10|
+                # Penaliza estrategias con buena media pero colas de perdida severas.
+                calmar_val = (pnl_medio / abs(cvar_10)) if cvar_10 != 0 else 0.0
+
                 # Ratio B/S: 1.0 = perfectamente balanceado; 0 o inf = todo un lado
                 total_buy  = sum(fills_buy_total)
                 total_sell = sum(fills_sell_total)
@@ -407,7 +414,8 @@ for p_min_val in P_MIN_GRID:
                     'p_min':            p_min_val,
                     'gamma':            gamma,
                     'eta':              eta,
-                    'kappa_mult':       kappa_mult,
+                    'delta_min':        delta_min_val,
+                    'calmar':           round(calmar_val, 4),
                     'ir_local_medio':   round(ir_local_medio, 4),
                     'pnl_medio':        round(pnl_medio, 4),
                     'pnl_mediana':      round(pnl_mediana, 4),
@@ -424,10 +432,11 @@ for p_min_val in P_MIN_GRID:
 
                 elapsed  = time.time() - t_combo
                 restante = (time.time() - t0) / idx * (n_combos - idx)
-                print(f'[{idx:>3}/{n_combos}] p={p_min_val:.2f} g={gamma:.2f} e={eta:.3f} k={kappa_mult:.2f}  '
-                      f'IR={ir_local_medio:+.3f}  PnL={pnl_medio:+.1f}  '
+                ratio_str = f'{ratio_bs:.2f}' if not np.isnan(ratio_bs) else 'nan'
+                print(f'[{idx:>3}/{n_combos}] p={p_min_val:.2f} g={gamma:.2f} e={eta:.3f} dm={delta_min_val:.2f}  '
+                      f'Calmar={calmar_val:+.3f}  PnL={pnl_medio:+.1f}  '
                       f'%pos={100*pct_positivos:.0f}%  CVaR={cvar_10:+.1f}  '
-                      f'DD={drawdown_medio:.1f}  B/(B+S)={ratio_bs:.2f}  '
+                      f'DD={drawdown_medio:.1f}  B/(B+S)={ratio_str}  '
                       f'({elapsed:.0f}s, ~{restante/60:.0f}min rest.)')
 
 df_grid = pd.DataFrame(resultados)
@@ -437,38 +446,38 @@ print(f'\nResultados guardados: {RUTA_RESULTADOS}')
 # Resumen de la mejor combinacion segun cada metrica individual
 print('\n' + '=' * 65)
 print('MEJOR COMBINACION POR CADA METRICA:')
-metricas_max = ['ir_local_medio', 'pnl_medio', 'pnl_mediana', 'pct_positivos', 'pnl_por_fill', 'pct_horas_activas']
+metricas_max = ['calmar', 'ir_local_medio', 'pnl_medio', 'pnl_mediana', 'pct_positivos', 'pnl_por_fill', 'pct_horas_activas']
 metricas_min = ['cvar_10', 'drawdown_medio', 'drawdown_max']
 for m in metricas_max:
     if df_grid[m].notna().any():
         fila = df_grid.loc[df_grid[m].idxmax()]
-        print(f'  {m:<22} -> p={fila["p_min"]:.2f} g={fila["gamma"]:.2f} e={fila["eta"]:.3f} k={fila["kappa_mult"]:.2f}  ({fila[m]:+.4f})')
+        print(f'  {m:<22} -> p={fila["p_min"]:.2f} g={fila["gamma"]:.2f} e={fila["eta"]:.3f} dm={fila["delta_min"]:.2f}  ({fila[m]:+.4f})')
 for m in metricas_min:
     if df_grid[m].notna().any():
         fila = df_grid.loc[df_grid[m].idxmin()]
-        print(f'  {m:<22} -> p={fila["p_min"]:.2f} g={fila["gamma"]:.2f} e={fila["eta"]:.3f} k={fila["kappa_mult"]:.2f}  ({fila[m]:+.4f})')
+        print(f'  {m:<22} -> p={fila["p_min"]:.2f} g={fila["gamma"]:.2f} e={fila["eta"]:.3f} dm={fila["delta_min"]:.2f}  ({fila[m]:+.4f})')
 print('=' * 65)
 
-# Heatmaps: una pagina (PNG) por valor de kappa_mult, mostrando gamma x eta
+# Heatmaps: una pagina (PNG) por valor de delta_min, mostrando gamma x eta
 # Metrica principal: Sharpe y PnL en cada pagina
 metricas_plot = [
-    ('ir_local_medio', 'IR local (ranking)',   'RdYlGn', 0),
+    ('calmar',         'Calmar (PRINCIPAL)',    'RdYlGn', 0),
     ('pnl_medio',      'PnL medio (USDC)',     'RdYlGn', 0),
     ('pct_positivos',  '% positivos',          'RdYlGn', None),
     ('cvar_10',        'CVaR 10%',             'RdYlGn', None),
     ('drawdown_medio', 'Drawdown medio',        'RdYlGn_r', None),
     ('ratio_fills_bs', 'B/(B+S) [0.5=ideal]',  'RdYlGn', 0.5),
     ('pnl_por_fill',   'PnL/fill',             'RdYlGn', 0),
-    ('pct_horas_activas', '% horas activas',   'RdYlGn', None),
+    ('ir_local_medio', 'IR local (contexto)',  'RdYlGn', 0),
 ]
 
 for pm in P_MIN_GRID:
-    for km in KAPPA_MULT_GRID:
-        sub = df_grid[(df_grid['p_min'] == pm) & (df_grid['kappa_mult'] == km)]
+    for dm in DELTA_MIN_GRID:
+        sub = df_grid[(df_grid['p_min'] == pm) & (df_grid['delta_min'] == dm)]
         if sub.empty:
             continue
         fig, axes = plt.subplots(2, 4, figsize=(24, 10))
-        fig.suptitle(f'Grid gamma x eta  |  p_min={pm}  kappa_mult={km}x',
+        fig.suptitle(f'Grid gamma x eta  |  p_min={pm}  delta_min={dm}',
                      fontsize=13)
         axes = axes.flatten()
 
@@ -477,7 +486,7 @@ for pm in P_MIN_GRID:
                 axes[i].set_visible(False)
                 continue
             tabla = sub.pivot(index='gamma', columns='eta', values=col)
-            fmt = '.3f' if 'pct' in col or 'ratio' in col else '+.1f'
+            fmt = '.3f' if 'pct' in col or 'ratio' in col else '+.2f'
             sns.heatmap(tabla, ax=axes[i], annot=True, fmt=fmt,
                         cmap=cmap, center=center,
                         xticklabels=[f'e={v}' for v in ETA_GRID],
@@ -487,7 +496,7 @@ for pm in P_MIN_GRID:
             axes[i].set_ylabel('gamma')
 
         plt.tight_layout()
-        ruta_png = RUTA_HEATMAP.replace('.png', f'_p{pm}_k{km}.png')
+        ruta_png = RUTA_HEATMAP.replace('.png', f'_p{pm}_dm{dm}.png')
         plt.savefig(ruta_png, dpi=150, bbox_inches='tight')
         plt.close()
         print(f'Heatmap guardado: {ruta_png}')

@@ -50,12 +50,14 @@ GAMMA            = 1.00     # H-021: aversion al riesgo (calibrado Fase 4; optim
 ETA              = 0.001    # H-021: penalizacion resolucion (calibrado Fase 4; optimo: 0.001-0.010)
 
 P_MIN            = 0.05     # H-020: precio minimo/maximo permitido [0.05, 0.95] — calibrado 0.02 pero 0.05 operativo (seleccion adversa)
+DELTA_MIN        = 0.05     # H-024: spread minimo garantizado — protege contra fills adversos cerca del vencimiento
+                             # (el termino A-S gamma*sigma2*(T-t) tiende a 0 cerca del vencimiento; este floor evita spreads infinitamente estrechos)
 T_MIN_ANIOS      = 1/8760   # H-010: minimo 1 hora antes de expiry (en anos)
 T_MAX_ANIOS      = 2.0      # H-010: maximo 2 anos (sin cambio de comportamiento)
 
 KAPPA_VENTANA_H  = 6        # H-022: ventana kappa (horas)
 KAPPA_MIN_TRADES = 3        # H-022: minimo de trades para calcular kappa
-KAPPA_FALLBACK   = 1.0      # H-022: kappa por defecto si no hay trades suficientes
+KAPPA_FALLBACK   = 1.0      # H-022: kappa por defecto si no hay trades suficientes (trades/hora)
 
 C_PAPER          = 1000.0   # H-023: capital virtual por mercado (USDC)
 F_MERCADO        = 0.10     # H-023: fraccion maxima por mercado
@@ -131,10 +133,17 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
              - q_rel * GAMMA * sigma2 * t_restante
              - ETA * q_rel * p_riesgo)
 
-    # Spread optimo A-S: termino de aversion + termino de liquidez
-    gamma_kappa = GAMMA / kappa
-    delta = (GAMMA * sigma2 * t_restante
-             + (2.0 / GAMMA) * np.log(1.0 + gamma_kappa))
+    # Spread optimo A-S: termino de aversion al riesgo + termino de liquidez.
+    # kappa llega en trades/hora; t_restante esta en anos. Convertimos kappa a trades/ano
+    # para que ambos terminos sean consistentes en unidades.
+    # Con la conversion, el termino de liquidez (2/gamma)*ln(1+gamma/kappa_year) es ~0.02%
+    # (practicamente nulo), y el spread queda dominado por gamma*sigma2*(T-t).
+    # DELTA_MIN garantiza un spread minimo cuando (T-t) tiende a 0 cerca del vencimiento.
+    kappa_year = kappa * 8760.0
+    gamma_kappa = GAMMA / kappa_year
+    delta_raw = (GAMMA * sigma2 * t_restante
+                 + (2.0 / GAMMA) * np.log(1.0 + gamma_kappa))
+    delta = max(delta_raw, DELTA_MIN)
 
     bid_raw = r_raw - delta / 2.0
     ask_raw = r_raw + delta / 2.0
