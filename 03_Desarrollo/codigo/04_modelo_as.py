@@ -124,7 +124,7 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
     r = (s
          - q_rel * GAMMA * sigma2 * t_restante
          - ETA * q_rel * p_riesgo)
-    r = float(np.clip(r, P_MIN, 1.0 - P_MIN))  # H-020: r no puede salir de [0.02, 0.98]
+    r = float(np.clip(r, P_MIN, 1.0 - P_MIN))  # H-020: r no puede salir de [p_min, 1-p_min]
 
     # Spread optimo A-S: termino de aversion + termino de liquidez
     gamma_kappa = GAMMA / kappa
