@@ -8,8 +8,11 @@ Implementa el modelo A-S con las adaptaciones disenadas en Fase 3:
   Precio reserva:    r(t) = s(t) - (q/q_max)*gamma*sigma2*(T-t)
                              - eta*(q/q_max)*p_riesgo
   Spread optimo:     delta = gamma*sigma2*(T-t) + (2/gamma)*ln(1+gamma/kappa)
-  Cotizaciones:      bid = r - delta/2,   ask = r + delta/2
-  Limites:           bid in [p_min, 1-p_min],   ask in [p_min, 1-p_min]
+  Cotizaciones:      bid = r_raw - delta/2,   ask = r_raw + delta/2
+  Limites:           si bid_raw < p_min → bid suprimido (no se cotiza ese lado)
+                     si ask_raw > 1-p_min → ask suprimido
+                     Diferencia respecto al clip clasico: el lado desaparece (no queda fijado al floor).
+                     Esto permite a eta frenar compras cerca del vencimiento con inventario lleno.
 
 Simulacion de fills (event-driven sobre trades reales de quant.parquet):
   - Si trade.price <= bid  →  fill de compra  (alguien vende a nuestro bid)
@@ -110,7 +113,10 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
     Calcula r (precio reserva), delta (spread), bid y ask.
 
     Devuelve dict con: r, delta, bid, ask, sigma2
-    O None si los inputs son invalidos (T-t fuera de rango, sigma2 = 0).
+    bid o ask pueden ser None si el modelo suprime ese lado (r_raw fuera de [p_min, 1-p_min]):
+    - bid=None: el precio reserva indica que no queremos mas inventario largo
+    - ask=None: el precio reserva indica que no queremos mas inventario corto
+    Devuelve None si ambos lados suprimidos o inputs invalidos.
     """
     if t_restante < T_MIN_ANIOS or t_restante > T_MAX_ANIOS:
         return None
@@ -120,28 +126,31 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
     q_rel = q / Q_MAX  # posicion relativa [-1, 1]
     p_riesgo = calcular_p_riesgo(s, q)
 
-    # Precio de reserva con termino A-S (aversion inventario) y termino eta (riesgo resolucion)
-    r = (s
-         - q_rel * GAMMA * sigma2 * t_restante
-         - ETA * q_rel * p_riesgo)
-    r = float(np.clip(r, P_MIN, 1.0 - P_MIN))  # H-020: r no puede salir de [p_min, 1-p_min]
+    # Precio de reserva sin clip: se permite que baje de p_min para activar supresion de bid
+    r_raw = (s
+             - q_rel * GAMMA * sigma2 * t_restante
+             - ETA * q_rel * p_riesgo)
 
     # Spread optimo A-S: termino de aversion + termino de liquidez
     gamma_kappa = GAMMA / kappa
     delta = (GAMMA * sigma2 * t_restante
              + (2.0 / GAMMA) * np.log(1.0 + gamma_kappa))
 
-    bid = r - delta / 2.0
-    ask = r + delta / 2.0
+    bid_raw = r_raw - delta / 2.0
+    ask_raw = r_raw + delta / 2.0
 
-    # Boundary conditions H-020
-    bid = max(P_MIN, min(1.0 - P_MIN, bid))
-    ask = max(P_MIN, min(1.0 - P_MIN, ask))
+    # H-020: suprimir lado si el precio reserva queda fuera del rango operativo.
+    # Diferencia respecto al clip clasico: el lado desaparece en vez de fijarse al floor.
+    # Esto permite a eta actuar como freno de inventario cerca del vencimiento.
+    bid = None if bid_raw < P_MIN else max(P_MIN, min(1.0 - P_MIN, bid_raw))
+    ask = None if ask_raw > 1.0 - P_MIN else max(P_MIN, min(1.0 - P_MIN, ask_raw))
 
-    # Si el spread se ha invertido, no cotizar
-    if bid >= ask:
+    if bid is None and ask is None:
+        return None
+    if bid is not None and ask is not None and bid >= ask:
         return None
 
+    r = float(np.clip(r_raw, P_MIN, 1.0 - P_MIN))  # solo para logging/registro
     return {"r": r, "delta": delta, "bid": bid, "ask": ask, "sigma2": sigma2}
 
 
@@ -284,13 +293,14 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
             })
             continue
 
-        bid = cot["bid"]
-        ask = cot["ask"]
+        bid = cot["bid"]  # puede ser None si el modelo suprime el lado bid
+        ask = cot["ask"]  # puede ser None si el modelo suprime el lado ask
         r   = cot["r"]
 
-        # Constraint de inventario + regla unilateral H-020
-        bid_activo = (q < Q_MAX) and (s >= P_MIN)          # no comprar si precio casi 0
-        ask_activo = (q > -Q_MAX) and (s <= 1.0 - P_MIN)  # no vender si precio casi 1
+        # bid/ask pueden ser None cuando el precio reserva cae fuera de [p_min, 1-p_min]
+        # (supresion de lado por inventario o eta, ver calcular_cotizaciones)
+        bid_activo = bid is not None and (q < Q_MAX) and (s >= P_MIN)
+        ask_activo = ask is not None and (q > -Q_MAX) and (s <= 1.0 - P_MIN)
 
         # Procesar trades de esta hora (event-driven fills)
         fill_lado   = None
@@ -342,8 +352,8 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
             "t_restante":  round(float(t_rest), 6),
             "r":           round(r, 6),
             "delta":       round(cot["delta"], 6),
-            "bid":         round(bid, 6),
-            "ask":         round(ask, 6),
+            "bid":         round(bid, 6) if bid is not None else None,
+            "ask":         round(ask, 6) if ask is not None else None,
             "kappa":       round(kappa, 4),
             "q":           round(q, 4),
             "q_rel":       round(q / Q_MAX, 4),

@@ -1,15 +1,23 @@
 """
-SCRIPT 05 — RUNNER DEL GRID SEARCH gamma x eta x kappa
-=======================================================
-Grid search 5x5x5 = 125 combinaciones sobre el 80% de desarrollo.
+SCRIPT 05 — RUNNER DEL GRID SEARCH 4D gamma x eta x kappa x p_min
+===================================================================
+Grid search 5x5x5x3 = 375 combinaciones sobre el 80% de desarrollo.
 
 NOVEDAD v2: kappa_fallback per-mercado + kappa en el grid.
-  - kappa_fallback por mercado = trades_totales / ventanas_6h del mercado
+  - kappa_fallback por mercado = trades_totales / duracion_total_horas
     (calibrado sobre datos reales, ~30-300 trades/6h segun el mercado)
   - El grid explora multiplicadores de ese fallback: kappa_mult en KAPPA_GRID
   - kappa_usado = kappa_mercado * kappa_mult cuando no hay trades suficientes
 
-Metricas por combinacion (gamma, eta, kappa_mult):
+NOVEDAD v3 (Opcion C): supresion de lado bid/ask por inventario cerca del vencimiento.
+  - calcular_cotizaciones ya no clipa r a [p_min, 1-p_min] antes de calcular bid/ask.
+  - Si bid_raw = r_raw - delta/2 < p_min: el bid se suprime (no se cotiza ese lado).
+  - Si ask_raw = r_raw + delta/2 > 1-p_min: el ask se suprime.
+  - Esto permite a eta actuar como freno real de inventario cerca del vencimiento:
+    con eta suficientemente alto y q grande, r_raw cae por debajo del umbral y el
+    modelo deja de comprar YES activamente.
+
+Metricas por combinacion (gamma, eta, kappa_mult, p_min):
   sharpe_medio, pnl_medio, pnl_mediana, pct_positivos, cvar_10,
   drawdown_medio, drawdown_max, ratio_fills_bs, pnl_por_fill,
   pct_horas_activas, fills_medio, n_mercados
@@ -43,7 +51,7 @@ TAM_ORDEN        = 10.0
 Q_MAX            = C_PAPER * F_MERCADO
 
 GAMMA_GRID      = [0.10, 0.25, 0.50, 1.00, 2.00]  # rango donde g*s2*(T-t) compite con 2/k
-ETA_GRID        = [0.001, 0.005, 0.01, 0.02, 0.05]  # escala pequena porque /T-t los amplifica
+ETA_GRID        = [0.001, 0.005, 0.01, 0.02, 0.05]  # con supresion de bid activa, valores altos protegen cerca del vencimiento
 # Multiplicadores del kappa_fallback per-mercado:
 # 0.1x = muy conservador (spread ancho), 1x = valor real, 2x = mas agresivo
 KAPPA_MULT_GRID = [0.1, 0.25, 0.5, 1.0, 2.0]
@@ -81,12 +89,17 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min=P_M
         return None
     q_rel    = q / Q_MAX
     p_riesgo = calcular_p_riesgo(s, q)
-    r     = s - q_rel * gamma * sigma2 * t_restante - eta * q_rel * p_riesgo
-    r     = float(np.clip(r, p_min, 1.0 - p_min))
+    # r sin clip: se permite que baje de p_min para activar supresion de bid
+    r_raw = s - q_rel * gamma * sigma2 * t_restante - eta * q_rel * p_riesgo
     delta = gamma * sigma2 * t_restante + (2.0 / gamma) * np.log(1.0 + gamma / kappa)
-    bid = max(p_min, min(1.0 - p_min, r - delta / 2.0))
-    ask = max(p_min, min(1.0 - p_min, r + delta / 2.0))
-    if bid >= ask:
+    bid_raw = r_raw - delta / 2.0
+    ask_raw = r_raw + delta / 2.0
+    # Suprimir lado si el precio reserva queda fuera del rango [p_min, 1-p_min]
+    bid = None if bid_raw < p_min else max(p_min, min(1.0 - p_min, bid_raw))
+    ask = None if ask_raw > 1.0 - p_min else max(p_min, min(1.0 - p_min, ask_raw))
+    if bid is None and ask is None:
+        return None
+    if bid is not None and ask is not None and bid >= ask:
         return None
     return {'bid': bid, 'ask': ask}
 
@@ -170,7 +183,8 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
             continue
 
         n_horas_activas += 1
-        bid, ask = cot['bid'], cot['ask']
+        bid = cot['bid']  # puede ser None si modelo suprime lado bid
+        ask = cot['ask']  # puede ser None si modelo suprime lado ask
 
         if tiene_trades:
             # Fills: trades en [ts, ts+1h) via searchsorted O(log n)
@@ -182,11 +196,11 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
                 # H-023: side='sell' = vendedor cruza bid; side='buy' = comprador cruza ask
                 es_venta  = (sdj == 'sell') or (sdj == '')  # '' = fallback sin columna side
                 es_compra = (sdj == 'buy')  or (sdj == '')
-                if p <= bid and q < Q_MAX and s >= p_min and es_venta:
+                if bid is not None and p <= bid and q < Q_MAX and s >= p_min and es_venta:
                     fill = min(TAM_ORDEN, Q_MAX - q)
                     q += fill; cash -= bid * fill
                     n_fills_buy += 1
-                elif p >= ask and q > -Q_MAX and s <= 1.0 - p_min and es_compra:
+                elif ask is not None and p >= ask and q > -Q_MAX and s <= 1.0 - p_min and es_compra:
                     fill = min(TAM_ORDEN, Q_MAX + q)
                     q -= fill; cash += ask * fill
                     n_fills_sell += 1
@@ -245,7 +259,7 @@ def cvar(valores, q=0.10):
 # ---------------------------------------------------------------------------
 
 print('=' * 65)
-print('SCRIPT 05 - GRID SEARCH gamma x eta x kappa (metricas completas)')
+print('SCRIPT 05 - GRID SEARCH 4D gamma x eta x kappa x p_min (v3: supresion bid/ask)')
 print('=' * 65)
 t0 = time.time()
 
