@@ -31,7 +31,7 @@ warnings.filterwarnings('ignore')
 # PARAMETROS
 # ---------------------------------------------------------------------------
 ALPHA            = 0.25  # 25% BS + 75% PM: cotiza cerca del mercado real con algo de senal BS
-P_MIN            = 0.02
+P_MIN            = 0.05     # operativo: 0.05 (calibrado: 0.02, pero 0.05 protege vs seleccion adversa en extremos)
 T_MIN_ANIOS      = 1/8760
 T_MAX_ANIOS      = 2.0
 KAPPA_VENTANA_H  = 6

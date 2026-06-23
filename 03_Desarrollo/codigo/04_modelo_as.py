@@ -46,7 +46,7 @@ ALPHA            = 0.25     # H-015/H-016/H-017: 25% BS + 75% PM (decision Fase 
 GAMMA            = 1.00     # H-021: aversion al riesgo (calibrado Fase 4; optimo: 1.00-2.00)
 ETA              = 0.001    # H-021: penalizacion resolucion (calibrado Fase 4; optimo: 0.001-0.010)
 
-P_MIN            = 0.02     # H-020: precio minimo/maximo permitido [0.02, 0.98]
+P_MIN            = 0.05     # H-020: precio minimo/maximo permitido [0.05, 0.95] — calibrado 0.02 pero 0.05 operativo (seleccion adversa)
 T_MIN_ANIOS      = 1/8760   # H-010: minimo 1 hora antes de expiry (en anos)
 T_MAX_ANIOS      = 2.0      # H-010: maximo 2 anos (sin cambio de comportamiento)
 
