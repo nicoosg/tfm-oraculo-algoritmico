@@ -46,8 +46,8 @@ import time
 # ---------------------------------------------------------------------------
 
 ALPHA            = 0.25     # H-015/H-016/H-017: 25% BS + 75% PM (decision Fase 4)
-GAMMA            = 1.00     # H-021: aversion al riesgo (calibrado Fase 4; optimo: 1.00-2.00)
-ETA              = 0.001    # H-021: penalizacion resolucion (calibrado Fase 4; optimo: 0.001-0.010)
+GAMMA            = 2.00     # H-021: aversion al riesgo — calibrado grid v5 (375 combos, 24/06/2026); Calmar +5.73 con p_min=0.05
+ETA              = 0.050    # H-021: penalizacion resolucion — calibrado grid v5; optimo 50x mayor que estimacion inicial
 
 P_MIN            = 0.05     # H-020: precio minimo/maximo permitido [0.05, 0.95] — calibrado 0.02 pero 0.05 operativo (seleccion adversa)
 DELTA_MIN        = 0.05     # H-024: spread minimo garantizado — protege contra fills adversos cerca del vencimiento
