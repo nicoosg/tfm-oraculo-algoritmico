@@ -390,9 +390,16 @@ for p_min_val in P_MIN_GRID:
                 fills_medio       = float(np.mean(fills_totales)) if fills_totales else 0.0
                 pct_activas       = float(np.mean(horas_activas_pct)) if horas_activas_pct else 0.0
 
-                # Calmar ratio: metrica principal. pnl_medio / |cvar_10|
-                # Penaliza estrategias con buena media pero colas de perdida severas.
+                # Calmar ratio: contexto historico. ADVERTENCIA: puede tender a infinito
+                # cuando CVaR->0 (el bot gestiona inventario muy agresivamente).
+                # Metrica principal para ranking: ver 'score' abajo.
                 calmar_val = (pnl_medio / abs(cvar_10)) if cvar_10 != 0 else 0.0
+
+                # Score = PnL_medio + CVaR_10% (H-025): metrica principal definitiva.
+                # Mismas unidades (USDC/mercado). Tiene pico finito e interpretacion directa:
+                # maximo PnL sujeto a restriccion CVaR >= -umbral (umbral = 15 USDC por defecto).
+                # Ranking: descartar combos con cvar_10 < -15, luego maximizar pnl_medio.
+                score_val = pnl_medio + cvar_10  # equivale a pnl_medio - |cvar_10|
 
                 # Ratio B/S: 1.0 = perfectamente balanceado; 0 o inf = todo un lado
                 total_buy  = sum(fills_buy_total)
@@ -415,6 +422,7 @@ for p_min_val in P_MIN_GRID:
                     'gamma':            gamma,
                     'eta':              eta,
                     'delta_min':        delta_min_val,
+                    'score':            round(score_val, 4),
                     'calmar':           round(calmar_val, 4),
                     'ir_local_medio':   round(ir_local_medio, 4),
                     'pnl_medio':        round(pnl_medio, 4),
@@ -446,7 +454,7 @@ print(f'\nResultados guardados: {RUTA_RESULTADOS}')
 # Resumen de la mejor combinacion segun cada metrica individual
 print('\n' + '=' * 65)
 print('MEJOR COMBINACION POR CADA METRICA:')
-metricas_max = ['calmar', 'ir_local_medio', 'pnl_medio', 'pnl_mediana', 'pct_positivos', 'pnl_por_fill', 'pct_horas_activas']
+metricas_max = ['score', 'calmar', 'ir_local_medio', 'pnl_medio', 'pnl_mediana', 'pct_positivos', 'pnl_por_fill', 'pct_horas_activas']
 metricas_min = ['cvar_10', 'drawdown_medio', 'drawdown_max']
 for m in metricas_max:
     if df_grid[m].notna().any():
