@@ -15,6 +15,10 @@
 
 # Scripts temporales de mantenimiento de documentos
 actualizar_hipotesis.py
+actualizar_docs_fase5.py
+
+# Logs de ejecución de grids
+*.log
 
 # Python
 __pycache__/
@@ -37,13 +41,7 @@ env/
 *.ipynb_checkpoints
 
 # Datos grandes (no subir a GitHub)
-03_Desarrollo/datos/*.csv
-03_Desarrollo/datos/*.parquet
-03_Desarrollo/datos/*.json
-03_Desarrollo/datos/*.pkl
-03_Desarrollo/datos/*.feather
-03_Desarrollo/datos/**/*.csv
-03_Desarrollo/datos/**/*.parquet
+03_Desarrollo/datos/
 
 # Resultados intermedios
 05_Resultados/logs/*.log
