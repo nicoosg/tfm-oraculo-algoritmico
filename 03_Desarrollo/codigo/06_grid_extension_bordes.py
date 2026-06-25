@@ -147,10 +147,11 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
         ts_i = ts_oracle[i]
         p_bs = p_bs_arr[i]
 
-        s = float(np.clip(
-            ALPHA * p_bs + (1 - ALPHA) * p_pm if not np.isnan(p_bs) else p_pm,
-            1e-6, 1 - 1e-6
-        ))
+        s_blend = ALPHA * p_bs + (1 - ALPHA) * p_pm if not np.isnan(p_bs) else p_pm
+        # Floor: el oráculo solo puede subir s, nunca bajar por debajo del mercado
+        if not np.isnan(p_bs):
+            s_blend = max(s_blend, p_pm)
+        s = float(np.clip(s_blend, 1e-6, 1 - 1e-6))
         sigma2 = s * (1 - s)
 
         if tiene_trades:
@@ -246,6 +247,9 @@ def cvar(valores, q=0.10):
 # ---------------------------------------------------------------------------
 # MAIN
 # ---------------------------------------------------------------------------
+
+if __name__ != "__main__":
+    raise ImportError("Este script debe ejecutarse directamente, no importarse.")
 
 print('=' * 65)
 print('SCRIPT 06 - GRID EXTENSIÓN BORDES: eta x p_min (gamma=2.00, delta_min=0.05 FIJOS)')
@@ -358,11 +362,13 @@ for p_min_val in P_MIN_GRID:
                           for i in range(n_m) if fills_totales[i] > 0]
         pnl_por_fill = float(np.mean([p / f for p, f in pnl_fill_pares])) if pnl_fill_pares else np.nan
 
+        score_val = pnl_medio + cvar_10
         resultados.append({
             'p_min':             p_min_val,
             'gamma':             GAMMA_FIJO,
             'eta':               eta,
             'delta_min':         DELTA_MIN_FIJO,
+            'score':             round(score_val, 4),
             'calmar':            round(calmar_val, 4),
             'ir_local_medio':    round(ir_local_medio, 4),
             'pnl_medio':         round(pnl_medio, 4),

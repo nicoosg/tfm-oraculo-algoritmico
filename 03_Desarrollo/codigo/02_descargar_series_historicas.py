@@ -39,7 +39,7 @@ import json
 UMBRAL_VOLUMEN   = 10_000     # Umbral mínimo de volumen (sujeto a H-006 Actualización 3)
 MIN_PUNTOS       = 72         # Mínimo de puntos horarios (3 días)
 MAX_MERCADOS     = 200        # Máximo de mercados a descargar (limita tiempo de descarga)
-FECHA_MIN_CLOB   = "2022-11-01"  # Solo mercados cerrados en la era CLOB
+FECHA_MIN_CLOB   = pd.Timestamp("2022-11-01", tz="UTC")  # Solo mercados cerrados en la era CLOB
 
 # Palabras clave para identificar mercados de criptomonedas
 CRYPTO_KEYWORDS = (

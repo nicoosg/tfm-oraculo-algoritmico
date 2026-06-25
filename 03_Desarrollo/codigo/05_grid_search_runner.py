@@ -166,10 +166,11 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
         ts_i = ts_oracle[i]
         p_bs = p_bs_arr[i]
 
-        s = float(np.clip(
-            ALPHA * p_bs + (1 - ALPHA) * p_pm if not np.isnan(p_bs) else p_pm,
-            1e-6, 1 - 1e-6
-        ))
+        s_blend = ALPHA * p_bs + (1 - ALPHA) * p_pm if not np.isnan(p_bs) else p_pm
+        # Floor: el oráculo solo puede subir s, nunca bajar por debajo del mercado
+        if not np.isnan(p_bs):
+            s_blend = max(s_blend, p_pm)
+        s = float(np.clip(s_blend, 1e-6, 1 - 1e-6))
         sigma2 = s * (1 - s)
 
         if tiene_trades:
@@ -282,6 +283,9 @@ def cvar(valores, q=0.10):
 # ---------------------------------------------------------------------------
 # MAIN
 # ---------------------------------------------------------------------------
+
+if __name__ != "__main__":
+    raise ImportError("Este script debe ejecutarse directamente, no importarse.")
 
 print('=' * 65)
 print('SCRIPT 05 - GRID SEARCH 4D gamma x eta x delta_min x p_min (v5: fix unidades kappa)')

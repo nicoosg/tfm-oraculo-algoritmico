@@ -267,10 +267,11 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
             continue
 
         # Precio blend s(t) = alpha*p_BS + (1-alpha)*p_PM
+        # Floor: el oráculo solo puede subir s, nunca bajar por debajo del mercado
         if pd.isna(p_bs):
             s = p_pm
         else:
-            s = ALPHA * p_bs + (1.0 - ALPHA) * p_pm
+            s = max(ALPHA * p_bs + (1.0 - ALPHA) * p_pm, p_pm)
         s = float(np.clip(s, 1e-6, 1.0 - 1e-6))
 
         sigma2 = s * (1.0 - s)  # H-002: volatilidad binaria
@@ -385,8 +386,8 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
             "q":           round(q, 4),
             "q_rel":       round(q / Q_MAX, 4),
             "fill_lado":   fill_lado,
-            "fill_precio": round(fill_precio, 6) if fill_precio else None,
-            "fill_usdc":   round(fill_usdc, 4) if fill_usdc else None,
+            "fill_precio": round(fill_precio, 6) if fill_precio is not None else None,
+            "fill_usdc":   round(fill_usdc, 4) if fill_usdc is not None else None,
             "pnl_mark":    round(pnl_mark, 4),
         })
 
