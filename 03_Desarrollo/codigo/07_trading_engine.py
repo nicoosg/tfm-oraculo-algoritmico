@@ -544,6 +544,41 @@ class TradingEngine:
             pass
         return None, None, None
 
+    def trades_recientes_live(self, token_id: str,
+                              since_dt, limit: int = 30) -> list:
+        """
+        Trades del CLOB ocurridos desde since_dt (ventana corta, ~30s).
+        Retorna lista de dicts {"price": float, "side": str}.
+        Timeout corto (3s) para no bloquear el ciclo del bot.
+        """
+        import math
+        after_str = str(math.floor(since_dt.timestamp()))
+        for key in ("asset_id", "token_id"):
+            try:
+                r = requests.get(
+                    f"{POLYMARKET_CLOB}/trades",
+                    params={key: token_id, "limit": limit, "after": after_str},
+                    timeout=3,
+                )
+                if r.status_code != 200:
+                    continue
+                body = r.json()
+                data = body if isinstance(body, list) else body.get("data", [])
+                rows = []
+                for t in data:
+                    try:
+                        rows.append({
+                            "price": float(t.get("price") or t.get("outcome_price") or 0),
+                            "side":  str(t.get("side") or "").upper(),
+                        })
+                    except Exception:
+                        continue
+                if rows:
+                    return rows
+            except Exception:
+                continue
+        return []
+
     def trades_desde_live(self, token_id: str,
                           since_dt=None, limit: int = 200) -> tuple:
         """
