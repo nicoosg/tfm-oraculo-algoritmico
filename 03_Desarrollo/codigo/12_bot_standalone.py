@@ -33,8 +33,11 @@ import time
 import signal
 import argparse
 import csv
+import threading
 import importlib.util
 from datetime import datetime, timezone
+
+_print_lock = threading.Lock()
 
 import pandas as pd
 
@@ -148,8 +151,13 @@ def run_bot(
     fills_csv: str,
     history_csv: str,
     t_cierre_h: float = 12.0,
+    label: str = "BOT",
 ):
     global _shutdown
+
+    def log(msg: str):
+        with _print_lock:
+            print(f"[{label}] {msg}", flush=True)
 
     eng = TradingEngine(capital_usdc=capital, modo="live")
 
@@ -171,20 +179,15 @@ def run_bot(
     cycle       = 0
     fills_total = 0
 
-    print(f"\n{'='*60}")
-    print(f"BOT PAPER TRADING — El Oráculo Algorítmico")
-    print(f"Token   : {token_id[:20]}…")
-    print(f"Pregunta: {question[:60]}")
-    print(f"Horas   : {hours}  |  Poll: {poll_secs}s  |  Capital: {capital} USDC")
     t_rest_init = _t_rest_anios(end_date_str)
-    print(f"Params  : gamma={params_bot['gamma']} eta={params_bot['eta']} "
-          f"delta_min={params_bot['delta_min']} alpha={params_bot['alpha']}")
-    print(f"T cierre: {t_cierre_h}h (sin bid/ask cuando queden menos de {t_cierre_h}h)")
-    print(f"T rest  : {t_rest_init*8760:.1f}h  ({end_date_str or 'sin fecha → fallback 24h'})")
-    print(f"Fills → {fills_csv}")
-    print(f"History → {history_csv}")
-    print(f"{'='*60}\n")
-    print("Pulsa Ctrl+C para detener limpiamente.\n")
+    log("=" * 50)
+    log(f"Pregunta: {question[:70]}")
+    log(f"Token   : {token_id[:20]}…")
+    log(f"Horas={hours}  Poll={poll_secs}s  Capital={capital} USDC  t_cierre={t_cierre_h}h")
+    log(f"gamma={params_bot['gamma']} eta={params_bot['eta']} "
+        f"delta_min={params_bot['delta_min']} alpha={params_bot['alpha']}")
+    log(f"T rest={t_rest_init*8760:.1f}h  Fills->{fills_csv}")
+    log("=" * 50)
 
     # Abrir CSVs de salida
     fills_fh   = open(fills_csv,   "a", newline="", encoding="utf-8")
@@ -209,7 +212,7 @@ def run_bot(
         while not _shutdown:
             elapsed = time.monotonic() - t_start
             if elapsed >= run_secs:
-                print(f"\n[BOT] Tiempo límite alcanzado ({hours}h). Terminando.")
+                log(f"Tiempo limite alcanzado ({hours}h). Terminando.")
                 break
 
             cycle += 1
@@ -223,7 +226,7 @@ def run_bot(
                     if p_new is not None:
                         break
                 except Exception as ex:
-                    print(f"  [W] precio_live intento {attempt+1}: {ex}")
+                    log(f"[W] precio_live intento {attempt+1}: {ex}")
                 if attempt < 2:
                     time.sleep(2)
 
@@ -234,12 +237,11 @@ def run_bot(
                 # mantener último p_poll (ya inicializado)
                 age_secs = (now_utc - price_ts).total_seconds()
                 if age_secs > STALE_PRICE_SECS:
-                    print(f"  [W] Precio estancado {age_secs/60:.0f} min. API caída. "
-                          f"Esperando {poll_secs}s…")
+                    log(f"[W] Precio estancado {age_secs/60:.0f} min. Esperando {poll_secs}s…")
                     time.sleep(poll_secs)
                     continue
             else:
-                print(f"  [W] Sin precio en ciclo {cycle}. Reintentando en {poll_secs}s…")
+                log(f"[W] Sin precio en ciclo {cycle}. Reintentando en {poll_secs}s…")
                 time.sleep(poll_secs)
                 continue
 
@@ -251,9 +253,9 @@ def run_bot(
                     kappa_new = eng.estimar_kappa_live(token_id)
                     kappa     = kappa_new
                     kappa_ts  = now_utc
-                    print(f"  [κ] kappa actualizado: {kappa:.2f} trades/h")
+                    log(f"kappa={kappa:.2f} trades/h")
                 except Exception as ex:
-                    print(f"  [W] estimar_kappa_live: {ex}")
+                    log(f"[W] estimar_kappa_live: {ex}")
 
             # ── 3. p_BS (Black-Scholes, solo mercados cripto) ─────────────
             # t_rest se recalcula en cada ciclo para que vaya decreciendo
@@ -264,7 +266,7 @@ def run_bot(
                     if p_bs_new is not None:
                         p_bs = p_bs_new
                 except Exception as ex:
-                    print(f"  [W] calcular_pbs_live: {ex}")
+                    log(f"[W] calcular_pbs_live: {ex}")
 
             # ── 4. Cotizar ────────────────────────────────────────────────
             try:
@@ -273,7 +275,7 @@ def run_bot(
                     kappa=kappa, p_bs=p_bs, **params_bot,
                 )
             except Exception as ex:
-                print(f"  [E] cotizar_ahora: {ex}")
+                log(f"[E] cotizar_ahora: {ex}")
                 time.sleep(poll_secs)
                 continue
 
@@ -333,15 +335,15 @@ def run_bot(
             history_fh.flush()
 
             # ── 7. Consola ────────────────────────────────────────────────
-            fill_str = f"FILL {fill_lado}" if fill_lado else "sin fill"
+            fill_str = f"FILL {fill_lado}" if fill_lado else "-"
             bid_str  = f"{bid_val:.4f}" if bid_val else "None"
             ask_str  = f"{ask_val:.4f}" if ask_val else "None"
             remain_h = (run_secs - elapsed) / 3600
-            print(
-                f"[{_now_str()}] ciclo={cycle:4d}  mid={p_poll:.4f}  "
-                f"BID={bid_str}  ASK={ask_str}  "
-                f"q={q:+.2f}  PnL={pnl_mark:+.2f}  "
-                f"fills={fills_total}  resta={remain_h:.1f}h  {fill_str}"
+            log(
+                f"{_now_str()} c={cycle:4d} mid={p_poll:.4f} "
+                f"B={bid_str} A={ask_str} "
+                f"q={q:+.2f} PnL={pnl_mark:+.2f} f={fills_total} "
+                f"resta={remain_h:.1f}h {fill_str}"
             )
 
             # ── 8. Esperar al próximo ciclo ───────────────────────────────
@@ -356,13 +358,8 @@ def run_bot(
 
     # Resumen final
     pnl_final = round(cash + q * (p_poll if cycle > 0 else 0), 4)
-    print(f"\n{'='*60}")
-    print(f"SESIÓN TERMINADA  —  {cycle} ciclos  |  {fills_total} fills")
-    print(f"Inventario final : {q:+.4f} YES-USDC")
-    print(f"Cash neto        : {cash:+.4f} USDC")
-    print(f"PnL mark-to-mkt  : {pnl_final:+.4f} USDC")
-    print(f"Resultados en    : {fills_csv}  |  {history_csv}")
-    print("=" * 60)
+    log(f"FIN: {cycle} ciclos | {fills_total} fills | q={q:+.4f} | "
+        f"cash={cash:+.4f} | PnL={pnl_final:+.4f} USDC → {fills_csv}")
 
 
 # ── Punto de entrada ───────────────────────────────────────────────────────
@@ -373,67 +370,103 @@ def main():
     )
     parser.add_argument("--list", action="store_true",
                         help="Lista mercados disponibles y sale")
-    parser.add_argument("--market", type=int, default=None, metavar="N",
-                        help="Usa el mercado número N de la lista (--list)")
+    parser.add_argument("--markets", type=int, nargs="+", metavar="N",
+                        help="Uno o varios índices de mercado (ej: --markets 2 5 9 12)")
+    parser.add_argument("--market",  type=int, default=None, metavar="N",
+                        help="Alias de --markets para un único mercado")
     parser.add_argument("--token",    type=str, default=None,
-                        help="Token ID del YES (alternativa a --market)")
+                        help="Token ID del YES (mercado único; alternativa a --markets)")
     parser.add_argument("--end-date", type=str, default=None, dest="end_date",
-                        help="Fecha de vencimiento ISO, ej: '2026-08-01T00:00:00Z'")
+                        help="Fecha de vencimiento ISO (solo con --token)")
     parser.add_argument("--question", type=str, default="",
-                        help="Texto de la pregunta (para p_BS; solo mercados cripto)")
+                        help="Texto de la pregunta (para p_BS; solo con --token)")
     parser.add_argument("--hours",   type=float, default=10.0,
                         help="Horas de ejecución (default: 10)")
     parser.add_argument("--poll",    type=int,   default=30,
                         help="Segundos entre ciclos (default: 30)")
     parser.add_argument("--capital", type=float, default=100.0,
-                        help="Capital en USDC (default: 100)")
+                        help="Capital en USDC por mercado (default: 100)")
     parser.add_argument("--t-cierre",  type=float, default=12.0, dest="t_cierre",
                         help="Horas antes del vencimiento para dejar de cotizar (default: 12)")
     parser.add_argument("--min-hours", type=float, default=0.0, dest="min_hours",
                         help="Filtro --list: mostrar solo mercados con >N horas restantes")
-    parser.add_argument("--fills-csv",   type=str, default="bot_fills.csv",
-                        dest="fills_csv")
-    parser.add_argument("--history-csv", type=str, default="bot_history.csv",
-                        dest="history_csv")
     args = parser.parse_args()
 
     if args.list:
         cmd_list(min_hours=args.min_hours)
         return
 
-    # Resolver token / end_date desde --market N si no se dio --token
-    if args.token is None:
-        if args.market is None:
-            parser.error("Especifica --token <id> o --market N (usa --list para ver opciones)")
-        print(f"Cargando mercados para seleccionar #{args.market}…")
-        eng = TradingEngine(modo="live")
-        df  = eng.obtener_mercados_live()
-        if df.empty or args.market >= len(df):
-            print(f"Error: no hay mercado #{args.market}. Usa --list para ver disponibles.")
-            sys.exit(1)
-        row          = df.iloc[args.market]
-        token_id     = row["token_yes"]
-        end_date_str = row.get("end_date", "")
-        question     = args.question or str(row.get("question", ""))
-    else:
-        token_id     = args.token
-        end_date_str = args.end_date or ""
-        question     = args.question
+    # ── Modo token único ────────────────────────────────────────────────────
+    if args.token is not None:
+        run_bot(
+            token_id=args.token, end_date_str=args.end_date or "",
+            question=args.question, hours=args.hours, poll_secs=args.poll,
+            capital=args.capital, t_cierre_h=args.t_cierre,
+            fills_csv="bot_fills.csv", history_csv="bot_history.csv",
+            label="BOT",
+        )
+        return
 
-    if not end_date_str:
-        print("Aviso: --end-date no especificado. t_rest=0 → sin skew de inventario.")
+    # ── Resolver índices ────────────────────────────────────────────────────
+    indices = args.markets or ([args.market] if args.market is not None else None)
+    if not indices:
+        parser.error("Especifica --markets N1 N2 ... o --market N (usa --list para ver opciones)")
 
-    run_bot(
-        token_id     = token_id,
-        end_date_str = end_date_str,
-        question     = question,
-        hours        = args.hours,
-        poll_secs    = args.poll,
-        capital      = args.capital,
-        fills_csv    = args.fills_csv,
-        history_csv  = args.history_csv,
-        t_cierre_h   = args.t_cierre,
-    )
+    print(f"Cargando lista de mercados para indices {indices}…")
+    eng_list = TradingEngine(modo="live")
+    df = eng_list.obtener_mercados_live()
+    if df.empty:
+        print("Error: no se pudo obtener la lista de mercados.")
+        sys.exit(1)
+
+    # Construir configuración de cada mercado
+    configs = []
+    for idx in indices:
+        if idx >= len(df):
+            print(f"Aviso: indice #{idx} fuera de rango (solo hay {len(df)} mercados). Ignorado.")
+            continue
+        row   = df.iloc[idx]
+        label = f"M{idx}"
+        configs.append(dict(
+            token_id     = row["token_yes"],
+            end_date_str = str(row.get("end_date", "")),
+            question     = str(row.get("question", "")),
+            hours        = args.hours,
+            poll_secs    = args.poll,
+            capital      = args.capital,
+            t_cierre_h   = args.t_cierre,
+            fills_csv    = f"bot_fills_{label}.csv",
+            history_csv  = f"bot_history_{label}.csv",
+            label        = label,
+        ))
+        print(f"  {label}: [{float(row.get('precio_yes') or 0):.3f}] "
+              f"{str(row.get('question',''))[:65]}")
+
+    if not configs:
+        print("Ningún mercado válido. Sal.")
+        sys.exit(1)
+
+    print(f"\n{len(configs)} mercados activos. Params: "
+          f"gamma={PARAMS_CALIB['gamma']} eta={PARAMS_CALIB['eta']} "
+          f"delta_min={PARAMS_CALIB['delta_min']} alpha={PARAMS_CALIB['alpha']}")
+    print("Ctrl+C para detener todos.\n")
+
+    # ── Lanzar un hilo por mercado ──────────────────────────────────────────
+    threads = []
+    for cfg in configs:
+        t = threading.Thread(target=run_bot, kwargs=cfg, daemon=True)
+        t.start()
+        threads.append(t)
+        time.sleep(1.5)  # escalonar arranques para no saturar la API
+
+    # Esperar a que todos terminen (o Ctrl+C)
+    try:
+        for t in threads:
+            t.join()
+    except KeyboardInterrupt:
+        pass
+
+    print("\nTodos los bots terminados.")
 
 
 if __name__ == "__main__":
