@@ -29,7 +29,7 @@ _spec.loader.exec_module(_mod)
 TradingEngine = _mod.TradingEngine
 
 # ── Configuración ────────────────────────────────────────────────────────
-PARAMS_CALIB  = dict(alpha=0.25, gamma=2.00, eta=0.150, p_min=0.05, delta_min=0.05,
+PARAMS_CALIB  = dict(alpha=0.00, gamma=0.50, eta=0.030, p_min=0.005, delta_min=0.02,
                      t_cierre_h=48.0)
 VELOCIDAD_DEF = 30
 VELOCIDAD_MAX = 200
@@ -136,32 +136,32 @@ def sidebar() -> dict:
         alpha = st.slider(
             "α — Peso del oráculo Black-Scholes",
             0.0, 1.0, float(ss.params["alpha"]), 0.05,
-            help="α=0 → solo precio de mercado.  α=1 → solo B-S.\n"
-                 "Calibrado: 0.25 (25% oracle, 75% mercado).",
+            help="α=0 → MM puro (precio de mercado como mid). α=1 → solo B-S.\n"
+                 "Calibrado: 0.0 (grid definitivo, Score test=+121.84).",
         )
         gamma = st.slider(
             "γ — Aversión al riesgo de inventario",
-            0.1, 5.0, float(ss.params["gamma"]), 0.1,
+            0.1, 5.0, float(ss.params["gamma"]), 0.05,
             help="Mayor γ → spread más ancho, reserva más alejada del mid.\n"
-                 "Calibrado: 2.00",
+                 "Calibrado: 0.50 (grid definitivo).",
         )
         eta = st.slider(
             "η — Penalización por inventario acumulado",
-            0.0, 0.5, float(ss.params["eta"]), 0.01,
+            0.0, 0.5, float(ss.params["eta"]), 0.005,
             help="Mayor η → la reserva huye del mid cuando acumulamos posición.\n"
-                 "Calibrado: 0.150",
+                 "Calibrado: 0.030 (grid definitivo).",
         )
         delta_min = st.slider(
             "δ_min — Spread mínimo garantizado",
-            0.01, 0.20, float(ss.params["delta_min"]), 0.01,
+            0.005, 0.20, float(ss.params["delta_min"]), 0.005,
             help="Floor del spread bid-ask. Evita cotizaciones degeneradas.\n"
-                 "Calibrado: 0.05",
+                 "Calibrado: 0.020 — óptimo confirmado desde ambos lados.",
         )
         p_min = st.slider(
             "p_min — Precio mínimo de cotización",
-            0.01, 0.15, float(ss.params["p_min"]), 0.01,
+            0.001, 0.15, float(ss.params["p_min"]), 0.001,
             help="No cotizamos bid < p_min ni ask > 1−p_min.\n"
-                 "Evita mercados casi resueltos. Calibrado: 0.05",
+                 "Evita mercados casi resueltos. Calibrado: 0.005 (grid definitivo).",
         )
         t_cierre_h = st.slider(
             "Cierre inventario (horas antes del fin)",
@@ -175,7 +175,7 @@ def sidebar() -> dict:
                       delta_min=delta_min, p_min=p_min, t_cierre_h=t_cierre_h)
 
         if params == PARAMS_CALIB:
-            st.success("Parámetros calibrados (Grid v5, Score óptimo)")
+            st.success("Parámetros calibrados (Grid definitivo α=0 — Score test +121.84)")
         else:
             diffs = [k for k in PARAMS_CALIB if params[k] != PARAMS_CALIB[k]]
             st.info(f"Params modificados: {', '.join(diffs)}")

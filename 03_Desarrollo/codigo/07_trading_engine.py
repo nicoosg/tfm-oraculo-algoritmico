@@ -133,11 +133,11 @@ class TradingEngine:
         self,
         market_id: str,
         fichero: str,
-        alpha: float = 0.25,
-        gamma: float = 2.00,
-        eta: float = 0.150,
-        p_min: float = 0.05,
-        delta_min: float = 0.05,
+        alpha: float = 0.00,
+        gamma: float = 0.50,
+        eta: float = 0.030,
+        p_min: float = 0.005,
+        delta_min: float = 0.02,
         t_cierre_h: float = T_CIERRE_H_DEF,
         df_trades_global: pd.DataFrame | None = None,
     ) -> pd.DataFrame | None:
@@ -336,8 +336,8 @@ class TradingEngine:
 
     def cotizar_ahora(
         self, p_pm: float, t_restante: float, q: float, kappa: float,
-        alpha: float = 0.25, gamma: float = 2.00, eta: float = 0.150,
-        p_min: float = 0.05, delta_min: float = 0.05,
+        alpha: float = 0.00, gamma: float = 0.50, eta: float = 0.030,
+        p_min: float = 0.005, delta_min: float = 0.02,
         t_cierre_h: float = T_CIERRE_H_DEF,
         p_bs: float | None = None,
     ) -> dict:
