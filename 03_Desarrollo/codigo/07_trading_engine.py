@@ -498,6 +498,52 @@ class TradingEngine:
             pass
         return None
 
+    def orderbook_live(self, token_id: str) -> tuple:
+        """
+        Retorna (best_bid, best_ask, mid) del order book real del CLOB.
+          best_bid: máximo precio comprador en el book (lado bid)
+          best_ask: mínimo precio vendedor en el book  (lado ask)
+          mid     : (best_bid + best_ask) / 2
+        Fallback a midpoint endpoint si /book falla.
+        Retorna (None, None, None) si ambos fallan.
+
+        Uso para fills:
+          SELL fill si book_bid >= nuestro_ask  (comprador dispuesto a pagar nuestro precio)
+          BUY  fill si book_ask <= nuestro_bid  (vendedor dispuesto a aceptar nuestro precio)
+        """
+        try:
+            r = requests.get(
+                f"{POLYMARKET_CLOB}/book",
+                params={"token_id": token_id},
+                timeout=5,
+            )
+            r.raise_for_status()
+            data     = r.json()
+            bids     = data.get("bids", [])
+            asks     = data.get("asks", [])
+            best_bid = max(float(b["price"]) for b in bids) if bids else None
+            best_ask = min(float(a["price"]) for a in asks) if asks else None
+            if best_bid is not None and best_ask is not None:
+                mid = (best_bid + best_ask) / 2
+            else:
+                mid = best_bid if best_bid is not None else best_ask
+            return best_bid, best_ask, mid
+        except Exception:
+            pass
+        # Fallback: midpoint endpoint (sin best_bid/best_ask individuales)
+        try:
+            r = requests.get(
+                f"{POLYMARKET_CLOB}/midpoint",
+                params={"token_id": token_id}, timeout=5,
+            )
+            r.raise_for_status()
+            val = r.json().get("mid")
+            if val is not None:
+                return None, None, float(val)
+        except Exception:
+            pass
+        return None, None, None
+
     def trades_desde_live(self, token_id: str,
                           since_dt=None, limit: int = 200) -> tuple:
         """

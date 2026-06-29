@@ -196,7 +196,8 @@ def run_bot(
     history_fh = open(history_csv, "a", newline="", encoding="utf-8")
 
     fill_fields    = ["ts", "cycle", "lado", "precio", "qty", "p_market", "q_post", "cash_post"]
-    history_fields = ["ts", "cycle", "p_pm", "bid", "ask", "r", "kappa", "q", "cash", "pnl_mark"]
+    history_fields = ["ts", "cycle", "p_pm", "book_bid", "book_ask",
+                      "bid", "ask", "r", "kappa", "q", "cash", "pnl_mark"]
 
     fill_writer    = csv.DictWriter(fills_fh,   fieldnames=fill_fields,   extrasaction="ignore")
     history_writer = csv.DictWriter(history_fh, fieldnames=history_fields, extrasaction="ignore")
@@ -220,15 +221,17 @@ def run_bot(
             cycle += 1
             now_utc = datetime.now(timezone.utc)
 
-            # ── 1. Precio actual ──────────────────────────────────────────
-            p_new = None
+            # ── 1. Order book actual (best_bid, best_ask, mid) ───────────
+            book_bid = None
+            book_ask = None
+            p_new    = None
             for attempt in range(3):
                 try:
-                    p_new = eng.precio_live(token_id)
+                    book_bid, book_ask, p_new = eng.orderbook_live(token_id)
                     if p_new is not None:
                         break
                 except Exception as ex:
-                    log(f"[W] precio_live intento {attempt+1}: {ex}")
+                    log(f"[W] orderbook_live intento {attempt+1}: {ex}")
                 if attempt < 2:
                     time.sleep(2)
 
@@ -236,12 +239,14 @@ def run_bot(
                 p_poll   = float(p_new)
                 price_ts = now_utc
             elif price_ts is not None:
-                # mantener último p_poll (ya inicializado)
                 age_secs = (now_utc - price_ts).total_seconds()
                 if age_secs > STALE_PRICE_SECS:
                     log(f"[W] Precio estancado {age_secs/60:.0f} min. Esperando {poll_secs}s…")
                     time.sleep(poll_secs)
                     continue
+                # Precio anterior reutilizado — sin book fresco, no hay fills este ciclo
+                book_bid = None
+                book_ask = None
             else:
                 log(f"[W] Sin precio en ciclo {cycle}. Reintentando en {poll_secs}s…")
                 time.sleep(poll_secs)
@@ -285,11 +290,14 @@ def run_bot(
             ask_val = cotiz.get("ask")
             r_val   = cotiz.get("r")
 
-            # ── 5. Fills (lógica idéntica al dashboard) ───────────────────
+            # ── 5. Fills (lógica order book — idéntica al CLOB real) ─────
+            # SELL: book_bid >= nuestro ASK → hay comprador a nuestro precio
+            # BUY:  book_ask <= nuestro BID → hay vendedor a nuestro precio
             fill_lado = None
             qty = eng.tam_orden
 
-            if prev_ask is not None and p_poll >= prev_ask and q > -eng.q_max:
+            if (prev_ask is not None and book_bid is not None
+                    and book_bid >= prev_ask and q > -eng.q_max):
                 q    -= qty
                 cash += prev_ask * qty
                 fill_lado = "SELL"
@@ -302,7 +310,8 @@ def run_bot(
                     "q_post": round(q, 4), "cash_post": round(cash, 4),
                 })
                 fills_fh.flush()
-            elif prev_bid is not None and p_poll <= prev_bid and q < eng.q_max:
+            elif (prev_bid is not None and book_ask is not None
+                    and book_ask <= prev_bid and q < eng.q_max):
                 q    += qty
                 cash -= prev_bid * qty
                 fill_lado = "BUY"
@@ -323,15 +332,17 @@ def run_bot(
             # ── 6. Snapshot histórico ─────────────────────────────────────
             pnl_mark = round(cash + q * p_poll, 4)
             history_writer.writerow({
-                "ts":      now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
-                "cycle":   cycle,
-                "p_pm":    round(p_poll, 4),
-                "bid":     round(bid_val, 4) if bid_val else "",
-                "ask":     round(ask_val, 4) if ask_val else "",
-                "r":       round(r_val, 4) if r_val else "",
-                "kappa":   round(kappa, 3),
-                "q":       round(q, 4),
-                "cash":    round(cash, 4),
+                "ts":       now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
+                "cycle":    cycle,
+                "p_pm":     round(p_poll, 4),
+                "book_bid": round(book_bid, 4) if book_bid else "",
+                "book_ask": round(book_ask, 4) if book_ask else "",
+                "bid":      round(bid_val, 4) if bid_val else "",
+                "ask":      round(ask_val, 4) if ask_val else "",
+                "r":        round(r_val, 4) if r_val else "",
+                "kappa":    round(kappa, 3),
+                "q":        round(q, 4),
+                "cash":     round(cash, 4),
                 "pnl_mark": pnl_mark,
             })
             history_fh.flush()
@@ -392,7 +403,15 @@ def main():
                         help="Horas antes del vencimiento para dejar de cotizar (default: 12)")
     parser.add_argument("--min-hours", type=float, default=0.0, dest="min_hours",
                         help="Filtro --list: mostrar solo mercados con >N horas restantes")
+    parser.add_argument("--logfile", type=str, default=None,
+                        help="Redirigir stdout/stderr a este archivo (evita bloqueo de pipe)")
     args = parser.parse_args()
+
+    # Redirigir stdout/stderr al logfile si se especifica (evita bloqueo de pipe en background)
+    if args.logfile:
+        _log_fh = open(args.logfile, "a", encoding="utf-8", buffering=1)
+        sys.stdout = _log_fh
+        sys.stderr = _log_fh
 
     if args.list:
         cmd_list(min_hours=args.min_hours)
