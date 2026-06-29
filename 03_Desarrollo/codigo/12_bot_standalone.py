@@ -50,7 +50,7 @@ TradingEngine = _mod.TradingEngine
 # ── Parámetros calibrados (grid definitivo α=0) ───────────────────────────
 PARAMS_CALIB = dict(
     alpha=0.00, gamma=0.50, eta=0.030,
-    p_min=0.005, delta_min=0.02, t_cierre_h=48.0,
+    p_min=0.005, delta_min=0.02, t_cierre_h=12.0,
 )
 
 KAPPA_UPDATE_SECS = 600  # actualizar kappa cada 10 min
@@ -71,14 +71,20 @@ signal.signal(signal.SIGTERM, _handler)
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 
+_T_FALLBACK_H = 24.0  # horas por defecto si end_date no está disponible
+
 def _t_rest_anios(end_date_str: str) -> float:
-    """Convierte fecha ISO en tiempo restante en años."""
-    try:
-        end_dt = pd.to_datetime(end_date_str, utc=True)
-        secs = (end_dt - pd.Timestamp.now(tz="UTC")).total_seconds()
-        return max(0.0, secs / (365.25 * 24 * 3600))
-    except Exception:
-        return 0.0
+    """Convierte fecha ISO en tiempo restante en años. Fallback: 24h si falta la fecha."""
+    if end_date_str:
+        try:
+            end_dt = pd.to_datetime(end_date_str, utc=True)
+            secs = (end_dt - pd.Timestamp.now(tz="UTC")).total_seconds()
+            t = max(0.0, secs / (365.25 * 24 * 3600))
+            if t > 0:
+                return t
+        except Exception:
+            pass
+    return _T_FALLBACK_H / 8760.0
 
 
 def _now_str() -> str:
@@ -95,21 +101,39 @@ def _write_snapshot(writer, snap: dict):
 
 # ── Listado de mercados ───────────────────────────────────────────────────
 
-def cmd_list():
+def _hours_remaining(end_date_str: str) -> float:
+    """Horas restantes hasta vencimiento. -1 si no hay fecha."""
+    if not end_date_str:
+        return -1.0
+    try:
+        end_dt = pd.to_datetime(end_date_str, utc=True)
+        secs = (end_dt - pd.Timestamp.now(tz="UTC")).total_seconds()
+        return max(0.0, secs / 3600)
+    except Exception:
+        return -1.0
+
+
+def cmd_list(min_hours: float = 0.0):
     print("Cargando mercados activos de Polymarket…")
     eng = TradingEngine(modo="live")
     df = eng.obtener_mercados_live()
     if df.empty:
         print("No se pudieron obtener mercados. Comprueba la conexión.")
         return
-    print(f"\n{'#':>3}  {'Vol24h':>10}  {'YES':>6}  Pregunta")
-    print("-" * 80)
+    print(f"\n{'#':>3}  {'Vol24h':>10}  {'YES':>6}  {'Resta':>7}  Pregunta")
+    print("-" * 90)
+    shown = 0
     for i, row in df.iterrows():
-        q = str(row.get("question", ""))[:60]
-        vol = row.get("volume24hr", 0)
-        yes = float(row.get("precio_yes") or 0)
-        print(f"{i:>3}  {vol:>10,.0f}  {yes:>6.3f}  {q}")
-    print(f"\nTotal: {len(df)} mercados. Usa --market N para ejecutar el número N.")
+        h_rest = _hours_remaining(str(row.get("end_date", "")))
+        if min_hours > 0 and h_rest >= 0 and h_rest < min_hours:
+            continue
+        q    = str(row.get("question", ""))[:55]
+        vol  = row.get("volume24hr", 0)
+        yes  = float(row.get("precio_yes") or 0)
+        rest = f"{h_rest:.0f}h" if h_rest >= 0 else "?"
+        print(f"{i:>3}  {vol:>10,.0f}  {yes:>6.3f}  {rest:>7}  {q}")
+        shown += 1
+    print(f"\nTotal mostrados: {shown}. Usa --market N para ejecutar el número N.")
 
 
 # ── Loop principal ─────────────────────────────────────────────────────────
@@ -123,10 +147,14 @@ def run_bot(
     capital: float,
     fills_csv: str,
     history_csv: str,
+    t_cierre_h: float = 12.0,
 ):
     global _shutdown
 
     eng = TradingEngine(capital_usdc=capital, modo="live")
+
+    # Sobreescribir t_cierre_h en los params operativos
+    params_bot = {**PARAMS_CALIB, "t_cierre_h": t_cierre_h}
 
     # Estado del bot
     q        = 0.0         # inventario YES (USDC)
@@ -148,8 +176,11 @@ def run_bot(
     print(f"Token   : {token_id[:20]}…")
     print(f"Pregunta: {question[:60]}")
     print(f"Horas   : {hours}  |  Poll: {poll_secs}s  |  Capital: {capital} USDC")
-    print(f"Params  : γ={PARAMS_CALIB['gamma']} η={PARAMS_CALIB['eta']} "
-          f"δ_min={PARAMS_CALIB['delta_min']} α={PARAMS_CALIB['alpha']}")
+    t_rest_init = _t_rest_anios(end_date_str)
+    print(f"Params  : gamma={params_bot['gamma']} eta={params_bot['eta']} "
+          f"delta_min={params_bot['delta_min']} alpha={params_bot['alpha']}")
+    print(f"T cierre: {t_cierre_h}h (sin bid/ask cuando queden menos de {t_cierre_h}h)")
+    print(f"T rest  : {t_rest_init*8760:.1f}h  ({end_date_str or 'sin fecha → fallback 24h'})")
     print(f"Fills → {fills_csv}")
     print(f"History → {history_csv}")
     print(f"{'='*60}\n")
@@ -239,7 +270,7 @@ def run_bot(
             try:
                 cotiz = eng.cotizar_ahora(
                     p_pm=p_poll, t_restante=t_rest, q=q,
-                    kappa=kappa, p_bs=p_bs, **PARAMS_CALIB,
+                    kappa=kappa, p_bs=p_bs, **params_bot,
                 )
             except Exception as ex:
                 print(f"  [E] cotizar_ahora: {ex}")
@@ -356,6 +387,10 @@ def main():
                         help="Segundos entre ciclos (default: 30)")
     parser.add_argument("--capital", type=float, default=100.0,
                         help="Capital en USDC (default: 100)")
+    parser.add_argument("--t-cierre",  type=float, default=12.0, dest="t_cierre",
+                        help="Horas antes del vencimiento para dejar de cotizar (default: 12)")
+    parser.add_argument("--min-hours", type=float, default=0.0, dest="min_hours",
+                        help="Filtro --list: mostrar solo mercados con >N horas restantes")
     parser.add_argument("--fills-csv",   type=str, default="bot_fills.csv",
                         dest="fills_csv")
     parser.add_argument("--history-csv", type=str, default="bot_history.csv",
@@ -363,7 +398,7 @@ def main():
     args = parser.parse_args()
 
     if args.list:
-        cmd_list()
+        cmd_list(min_hours=args.min_hours)
         return
 
     # Resolver token / end_date desde --market N si no se dio --token
@@ -397,6 +432,7 @@ def main():
         capital      = args.capital,
         fills_csv    = args.fills_csv,
         history_csv  = args.history_csv,
+        t_cierre_h   = args.t_cierre,
     )
 
 
