@@ -35,7 +35,9 @@ import argparse
 import csv
 import threading
 import importlib.util
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+TZ_LOCAL = timezone(timedelta(hours=2))  # UTC+2 (CEST)
 
 _print_lock = threading.Lock()
 
@@ -91,7 +93,7 @@ def _t_rest_anios(end_date_str: str) -> float:
 
 
 def _now_str() -> str:
-    return datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+    return datetime.now(TZ_LOCAL).strftime("%H:%M:%S")
 
 
 def _write_fill(writer, fill: dict):
@@ -293,7 +295,7 @@ def run_bot(
                 fill_lado = "SELL"
                 fills_total += 1
                 fill_writer.writerow({
-                    "ts": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
                     "cycle": cycle, "lado": "SELL",
                     "precio": round(prev_ask, 4), "qty": round(qty, 4),
                     "p_market": round(p_poll, 4),
@@ -306,7 +308,7 @@ def run_bot(
                 fill_lado = "BUY"
                 fills_total += 1
                 fill_writer.writerow({
-                    "ts": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
                     "cycle": cycle, "lado": "BUY",
                     "precio": round(prev_bid, 4), "qty": round(qty, 4),
                     "p_market": round(p_poll, 4),
@@ -321,7 +323,7 @@ def run_bot(
             # ── 6. Snapshot histórico ─────────────────────────────────────
             pnl_mark = round(cash + q * p_poll, 4)
             history_writer.writerow({
-                "ts":      now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "ts":      now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
                 "cycle":   cycle,
                 "p_pm":    round(p_poll, 4),
                 "bid":     round(bid_val, 4) if bid_val else "",
