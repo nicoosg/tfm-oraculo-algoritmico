@@ -23,6 +23,12 @@ Archivos de salida (en directorio de trabajo):
 
 import sys
 import os
+
+# Forzar UTF-8 en stdout/stderr para compatibilidad con Windows (consola cp1252)
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 import time
 import signal
 import argparse
@@ -97,7 +103,7 @@ def cmd_list():
         print("No se pudieron obtener mercados. Comprueba la conexión.")
         return
     print(f"\n{'#':>3}  {'Vol24h':>10}  {'YES':>6}  Pregunta")
-    print("─" * 80)
+    print("-" * 80)
     for i, row in df.iterrows():
         q = str(row.get("question", ""))[:60]
         vol = row.get("volume24hr", 0)
@@ -325,7 +331,7 @@ def run_bot(
     print(f"Cash neto        : {cash:+.4f} USDC")
     print(f"PnL mark-to-mkt  : {pnl_final:+.4f} USDC")
     print(f"Resultados en    : {fills_csv}  |  {history_csv}")
-    print(f"{'='*60}")
+    print("=" * 60)
 
 
 # ── Punto de entrada ───────────────────────────────────────────────────────
