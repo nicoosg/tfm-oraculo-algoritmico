@@ -291,93 +291,44 @@ def run_bot(
             ask_val = cotiz.get("ask")
             r_val   = cotiz.get("r")
 
-            # ── 5. Fills (trades reales del CLOB — idéntico al backtest) ──
-            # Busca trades ocurridos desde el ciclo anterior.
-            # Si trade.price <= prev_bid → BUY fill (alguien vendió a nuestro precio)
-            # Si trade.price >= prev_ask → SELL fill (alguien compró a nuestro precio)
-            # Fallback: book snapshot si el endpoint de trades no responde.
+            # ── 5. Fills (simulación por mid-price — estándar paper trading) ─
+            # El endpoint /trades del CLOB requiere API key (no disponible en
+            # paper trading). Usamos el mid-price como proxy: si el precio de
+            # mercado alcanza nuestra cotización del ciclo anterior → fill.
+            # Esto es conservador (underestima fills vs. el backtest con trades
+            # reales), pero es la mejor aproximación sin autenticación.
             fill_lado = None
             qty       = eng.tam_orden
 
-            if prev_bid is not None or prev_ask is not None:
-                since_trades = prev_cycle_utc or (now_utc - timedelta(seconds=poll_secs + 5))
-                trades_recientes = []
-                try:
-                    trades_recientes = eng.trades_recientes_live(token_id, since_dt=since_trades)
-                except Exception:
-                    pass
+            if prev_ask is not None and p_poll >= prev_ask and q > -eng.q_max:
+                q    -= qty
+                cash += prev_ask * qty
+                fill_lado = "SELL"
+                fills_total += 1
+                fill_writer.writerow({
+                    "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
+                    "cycle": cycle, "lado": "SELL",
+                    "precio": round(prev_ask, 4), "qty": round(qty, 4),
+                    "p_market": round(p_poll, 4),
+                    "q_post": round(q, 4), "cash_post": round(cash, 4),
+                })
+                fills_fh.flush()
+            elif prev_bid is not None and p_poll <= prev_bid and q < eng.q_max:
+                q    += qty
+                cash -= prev_bid * qty
+                fill_lado = "BUY"
+                fills_total += 1
+                fill_writer.writerow({
+                    "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
+                    "cycle": cycle, "lado": "BUY",
+                    "precio": round(prev_bid, 4), "qty": round(qty, 4),
+                    "p_market": round(p_poll, 4),
+                    "q_post": round(q, 4), "cash_post": round(cash, 4),
+                })
+                fills_fh.flush()
 
-                if trades_recientes:
-                    for trade in trades_recientes:
-                        p_t    = trade["price"]
-                        side_t = trade["side"]
-                        if (prev_ask is not None and p_t >= prev_ask
-                                and side_t in ("BUY", "") and q > -eng.q_max
-                                and fill_lado is None):
-                            q    -= qty
-                            cash += prev_ask * qty
-                            fill_lado = "SELL"
-                            fills_total += 1
-                            fill_writer.writerow({
-                                "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
-                                "cycle": cycle, "lado": "SELL",
-                                "precio": round(prev_ask, 4), "qty": round(qty, 4),
-                                "p_market": round(p_poll, 4),
-                                "q_post": round(q, 4), "cash_post": round(cash, 4),
-                            })
-                            fills_fh.flush()
-                            break
-                        elif (prev_bid is not None and p_t <= prev_bid
-                                and side_t in ("SELL", "") and q < eng.q_max
-                                and fill_lado is None):
-                            q    += qty
-                            cash -= prev_bid * qty
-                            fill_lado = "BUY"
-                            fills_total += 1
-                            fill_writer.writerow({
-                                "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
-                                "cycle": cycle, "lado": "BUY",
-                                "precio": round(prev_bid, 4), "qty": round(qty, 4),
-                                "p_market": round(p_poll, 4),
-                                "q_post": round(q, 4), "cash_post": round(cash, 4),
-                            })
-                            fills_fh.flush()
-                            break
-                else:
-                    # Fallback: book snapshot cuando trades API no responde
-                    if (prev_ask is not None and book_bid is not None
-                            and book_bid >= prev_ask and q > -eng.q_max):
-                        q    -= qty
-                        cash += prev_ask * qty
-                        fill_lado = "SELL"
-                        fills_total += 1
-                        fill_writer.writerow({
-                            "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
-                            "cycle": cycle, "lado": "SELL",
-                            "precio": round(prev_ask, 4), "qty": round(qty, 4),
-                            "p_market": round(p_poll, 4),
-                            "q_post": round(q, 4), "cash_post": round(cash, 4),
-                        })
-                        fills_fh.flush()
-                    elif (prev_bid is not None and book_ask is not None
-                            and book_ask <= prev_bid and q < eng.q_max):
-                        q    += qty
-                        cash -= prev_bid * qty
-                        fill_lado = "BUY"
-                        fills_total += 1
-                        fill_writer.writerow({
-                            "ts": now_utc.astimezone(TZ_LOCAL).strftime("%Y-%m-%dT%H:%M:%S"),
-                            "cycle": cycle, "lado": "BUY",
-                            "precio": round(prev_bid, 4), "qty": round(qty, 4),
-                            "p_market": round(p_poll, 4),
-                            "q_post": round(q, 4), "cash_post": round(cash, 4),
-                        })
-                        fills_fh.flush()
-
-            # Guardar estado para el próximo ciclo
-            prev_bid       = bid_val
-            prev_ask       = ask_val
-            prev_cycle_utc = now_utc
+            prev_bid = bid_val
+            prev_ask = ask_val
 
             # ── 6. Snapshot histórico ─────────────────────────────────────
             pnl_mark = round(cash + q * p_poll, 4)

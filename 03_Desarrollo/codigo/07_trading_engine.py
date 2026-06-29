@@ -545,36 +545,41 @@ class TradingEngine:
         return None, None, None
 
     def trades_recientes_live(self, token_id: str,
-                              since_dt, limit: int = 30) -> list:
+                              since_dt, limit: int = 50) -> list:
         """
-        Trades del CLOB ocurridos desde since_dt (ventana corta, ~30s).
+        Trades del CLOB ocurridos desde since_dt.
+        No usa el parámetro `after` (requiere API key); en su lugar descarga
+        los últimos `limit` trades sin autenticación y filtra por timestamp.
         Retorna lista de dicts {"price": float, "side": str}.
-        Timeout corto (3s) para no bloquear el ciclo del bot.
         """
-        import math
-        after_str = str(math.floor(since_dt.timestamp()))
         for key in ("asset_id", "token_id"):
             try:
                 r = requests.get(
                     f"{POLYMARKET_CLOB}/trades",
-                    params={key: token_id, "limit": limit, "after": after_str},
-                    timeout=3,
+                    params={key: token_id, "limit": limit},
+                    timeout=4,
                 )
                 if r.status_code != 200:
                     continue
                 body = r.json()
                 data = body if isinstance(body, list) else body.get("data", [])
+                if not data:
+                    continue
                 rows = []
                 for t in data:
                     try:
+                        ts_raw = (t.get("timestamp") or t.get("match_time")
+                                  or t.get("created_at") or "")
+                        ts = pd.to_datetime(ts_raw, utc=True)
+                        if ts < pd.Timestamp(since_dt, tz="UTC"):
+                            continue  # trade anterior a la ventana
                         rows.append({
                             "price": float(t.get("price") or t.get("outcome_price") or 0),
                             "side":  str(t.get("side") or "").upper(),
                         })
                     except Exception:
                         continue
-                if rows:
-                    return rows
+                return rows  # puede ser lista vacía si no hay trades recientes
             except Exception:
                 continue
         return []
