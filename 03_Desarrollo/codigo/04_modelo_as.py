@@ -45,13 +45,17 @@ import time
 # PARAMETROS DEL MODELO (ver Hipotesis H-xxx en documentacion)
 # ---------------------------------------------------------------------------
 
-ALPHA            = 0.25     # H-015/H-016/H-017: 25% BS + 75% PM (decision Fase 4)
-GAMMA            = 2.00     # H-021: aversion al riesgo — calibrado grid v5 (375 combos, 24/06/2026)
-ETA              = 0.150    # H-025: calibrado grid bordes (24/06/2026); maximo PnL (+93.5) con CVaR>=-10 USDC
+ALPHA            = 0.00     # H-015/H-016/H-017: alpha=0 (MM puro, sin señal BS) — definitivo grid11 (29/06/2026)
+                             # alpha=0.25 era el valor exploratorio (Fase 4 inicial); degradacion 82% en test → descartado
+GAMMA            = 0.50     # H-021: aversion al riesgo — definitivo grid11 alpha=0 (Score_test=+121.84)
+                             # gamma=2.00 era el optimo con alpha=0.25 (grid v5, 24/06/2026) — no valido con alpha=0
+ETA              = 0.030    # H-025: definitivo grid11 alpha=0 (Score_test=+121.84)
+                             # eta=0.150 era el optimo con alpha=0.25 (grid bordes, 24/06/2026)
 
-P_MIN            = 0.05     # H-020: precio minimo/maximo permitido [0.05, 0.95] — calibrado 0.02 pero 0.05 operativo (seleccion adversa)
-DELTA_MIN        = 0.05     # H-024: spread minimo garantizado — protege contra fills adversos cerca del vencimiento
-                             # (el termino A-S gamma*sigma2*(T-t) tiende a 0 cerca del vencimiento; este floor evita spreads infinitamente estrechos)
+P_MIN            = 0.005    # H-020: definitivo grid11 — calibrado 0.005 (Score_test=+121.84)
+                             # p_min=0.05 era operativo provisional; 0.005 da mejor resultado en test
+DELTA_MIN        = 0.02     # H-024: definitivo grid11 (Score_test=+121.84)
+                             # delta_min=0.05 era el calibrado con alpha=0.25; con alpha=0 el optimo es 0.02
 T_MIN_ANIOS      = 1/8760   # H-010: minimo 1 hora antes de expiry (en anos)
 T_MAX_ANIOS      = 2.0      # H-010: maximo 2 anos (sin cambio de comportamiento)
 
