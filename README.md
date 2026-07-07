@@ -34,7 +34,7 @@ pip install -r 03_Desarrollo/requirements.txt
 ## Datos
 
 Los archivos de datos grandes no están en este repositorio por su tamaño (>16 GB).
-**Descargar desde Google Drive:** `[ENLACE_GOOGLE_DRIVE]`
+**Descargar desde Google Drive:** [https://drive.google.com/drive/folders/1mlIv7CGWeA67_libHA5oht2B5N5u4l4j](https://drive.google.com/drive/folders/1mlIv7CGWeA67_libHA5oht2B5N5u4l4j?usp=drive_link)
 
 Una vez descargados, colocar el contenido dentro de `03_Desarrollo/datos/`:
 
