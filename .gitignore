@@ -1,26 +1,27 @@
-# Carpetas no relacionadas con código (documentos, referencias, resultados)
+# ── Datos grandes — descargar desde Google Drive (ver README) ─────────────────
+03_Desarrollo/datos/*.parquet
+03_Desarrollo/datos/cotizaciones/
+03_Desarrollo/datos/oracle/
+03_Desarrollo/datos/series_historicas/
+
+# ── Documentos institucionales (no son código) ────────────────────────────────
 00_Referencias_Normativa/
 01_Documentacion_Oficial/
 02_Presentaciones/
 04_Memoria_Final/
-05_Resultados/
-# Documentos Word de seguimiento del proyecto (no son código)
+_docs_desarrollo/
 *.docx
 *.pptx
 *.pdf
 
-# Documentos de trabajo y notas (no son código)
+# ── Notas internas ────────────────────────────────────────────────────────────
 *.md
 !README.md
 
-# Scripts temporales de mantenimiento de documentos
-actualizar_hipotesis.py
-actualizar_docs_fase5.py
-
-# Logs de ejecución de grids
+# ── Logs de ejecución ─────────────────────────────────────────────────────────
 *.log
 
-# Python
+# ── Python ────────────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
@@ -35,30 +36,20 @@ venv/
 .venv/
 env/
 .env
+secrets.py
+config_local.py
 
-# Jupyter Notebooks
+# ── Jupyter ───────────────────────────────────────────────────────────────────
 .ipynb_checkpoints/
 *.ipynb_checkpoints
 
-# Datos grandes (no subir a GitHub)
-03_Desarrollo/datos/
-
-# Resultados intermedios
-05_Resultados/logs/*.log
-
-# Sistema operativo
+# ── Sistema operativo ─────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# IDEs
+# ── IDEs ──────────────────────────────────────────────────────────────────────
 .vscode/settings.json
 .idea/
 *.suo
 *.user
-
-# Variables de entorno y claves API (NUNCA subir)
-.env
-.env.local
-secrets.py
-config_local.py

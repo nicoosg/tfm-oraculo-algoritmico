@@ -54,7 +54,7 @@ TradingEngine = _mod.TradingEngine
 
 # ── Parámetros calibrados (grid definitivo α=0) ───────────────────────────
 PARAMS_CALIB = dict(
-    alpha=0.00, gamma=0.50, eta=0.030,
+    alpha=0.00, gamma=0.50, eta=0.050,
     p_min=0.005, delta_min=0.02, t_cierre_h=12.0,
 )
 
@@ -183,14 +183,17 @@ def run_bot(
     fills_total = 0
 
     t_rest_init = _t_rest_anios(end_date_str)
-    log("=" * 50)
-    log(f"Pregunta: {question[:70]}")
-    log(f"Token   : {token_id[:20]}…")
+    log("=" * 60)
+    log(f"Pregunta : {question[:70]}")
+    log(f"Token    : {token_id[:20]}…")
     log(f"Horas={hours}  Poll={poll_secs}s  Capital={capital} USDC  t_cierre={t_cierre_h}h")
-    log(f"gamma={params_bot['gamma']} eta={params_bot['eta']} "
-        f"delta_min={params_bot['delta_min']} alpha={params_bot['alpha']}")
-    log(f"T rest={t_rest_init*8760:.1f}h  Fills->{fills_csv}")
-    log("=" * 50)
+    log(f"PARAMS   : gamma={params_bot['gamma']}  eta={params_bot['eta']}  "
+        f"delta_min={params_bot['delta_min']}  p_min={params_bot['p_min']}  "
+        f"alpha={params_bot['alpha']}")
+    log(f"FORMULA  : r(t)=s−(q/Q)·γ·s(1−s)·(T−t) − η_eff·(q/Q)·p_riesgo")
+    log(f"           sigma2=s*(1−s)  |  eta_eff=eta/(1+(T−t)/T_total)")
+    log(f"T rest   : {t_rest_init*8760:.1f}h  |  Fills → {fills_csv}")
+    log("=" * 60)
 
     # Abrir CSVs de salida
     fills_fh   = open(fills_csv,   "a", newline="", encoding="utf-8")
@@ -353,11 +356,13 @@ def run_bot(
             bid_str  = f"{bid_val:.4f}" if bid_val else "None"
             ask_str  = f"{ask_val:.4f}" if ask_val else "None"
             remain_h = (run_secs - elapsed) / 3600
+            inv_val  = round(q * p_poll, 4)   # valor mark-to-market del inventario
+            spr_val  = round(cash, 4)          # cash neto acumulado (PnL de spread)
             log(
                 f"{_now_str()} c={cycle:4d} mid={p_poll:.4f} "
                 f"B={bid_str} A={ask_str} "
-                f"q={q:+.2f} PnL={pnl_mark:+.2f} f={fills_total} "
-                f"resta={remain_h:.1f}h {fill_str}"
+                f"q={q:+.2f} Spr={spr_val:+.4f} Inv={inv_val:+.4f} PnL={pnl_mark:+.4f} "
+                f"f={fills_total} resta={remain_h:.1f}h {fill_str}"
             )
 
             # ── 8. Esperar al próximo ciclo ───────────────────────────────
@@ -468,9 +473,12 @@ def main():
         print("Ningún mercado válido. Sal.")
         sys.exit(1)
 
-    print(f"\n{len(configs)} mercados activos. Params: "
-          f"gamma={PARAMS_CALIB['gamma']} eta={PARAMS_CALIB['eta']} "
-          f"delta_min={PARAMS_CALIB['delta_min']} alpha={PARAMS_CALIB['alpha']}")
+    print(f"\n{len(configs)} mercados activos.")
+    print(f"  gamma={PARAMS_CALIB['gamma']}  eta={PARAMS_CALIB['eta']}  "
+          f"delta_min={PARAMS_CALIB['delta_min']}  p_min={PARAMS_CALIB['p_min']}  "
+          f"alpha={PARAMS_CALIB['alpha']}")
+    print(f"  Fórmula: r=s−(q/Q)·γ·s(1−s)·(T−t) − η_eff·(q/Q)·p_riesgo")
+    print(f"           σ²=s(1−s)  |  η_eff=η/(1+(T−t)/T_total)")
     print("Ctrl+C para detener todos.\n")
 
     # ── Lanzar un hilo por mercado ──────────────────────────────────────────
