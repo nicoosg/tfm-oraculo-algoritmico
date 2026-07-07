@@ -1,0 +1,3 @@
+﻿asset,n,mu,sigma_diaria,sigma_anual,skewness,kurtosis_exceso,var_1pct_emp,var_1pct_normal,ratio_var_1pct,pval_normalidad,n_mercados_vol,vol_usada_media,vol_realiz_media,ratio_vol_medio
+BTC,6964,-0.000544,0.024062,0.4597,-0.1179,4.1193,-0.0654,-0.0565,1.158,0.0,101,0.4748,0.4623,0.9984
+ETH,2635,-0.000682,0.03856,0.7367,0.1676,3.2137,-0.1154,-0.0904,1.2767,0.0,18,0.7172,0.7454,1.0484

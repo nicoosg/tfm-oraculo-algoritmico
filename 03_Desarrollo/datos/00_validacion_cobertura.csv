@@ -1,0 +1,147 @@
+﻿market_id,question,asset,n_puntos_hf,dur_h,cobertura_hf,n_gaps_hf,gap_max_hf,n_spot_ok,pct_yf_step,dias_sin_spot,n_bs_ok,p_final,resolvio_si
+516861,"Will Bitcoin reach $1,000,000 by December 31, 2025?",BTC,6124,8799.0,69.6,1257,24.0,6124,100.0,0,6081,0.001,False
+1303355,"Will Bitcoin reach $150,000 in February?",BTC,678,699.0,96.9,13,6.0,678,100.0,0,657,0.001,False
+512600,Will Bitcoin hit $100k in November?,BTC,451,471.0,95.6,2,12.0,451,100.0,0,395,0.001,False
+1082748,"Will Bitcoin reach $150,000 in January?",BTC,720,732.0,98.2,9,3.0,720,100.0,0,692,0.001,False
+1473040,"Will Bitcoin reach $150,000 in March?",BTC,706,746.0,94.5,27,8.0,706,100.0,0,687,0.001,False
+255229,Will Bitcoin hit $100k in 2024?,BTC,2962,6611.0,44.8,1029,49.0,2962,100.0,4,2962,0.999,True
+516863,"Will Bitcoin reach $200,000 by December 31, 2025?",BTC,4664,8798.0,53.0,1603,27.0,4664,100.0,0,4642,0.001,False
+516878,"Will Ethereum hit $5,000 by December 31?",ETH,4996,8798.0,56.8,1152,28.0,4996,100.0,1,4957,0.001,False
+516864,"Will Bitcoin reach $150,000 by December 31, 2025?",BTC,5582,8799.0,63.4,1462,25.0,5582,100.0,0,5559,0.001,False
+516862,"Will Bitcoin reach $250,000 by December 31, 2025?",BTC,4401,8794.0,50.0,1497,29.0,4401,100.0,0,4376,0.001,False
+618949,Will Bitcoin reach $200k in October?,BTC,719,741.0,96.9,14,8.0,719,100.0,0,692,0.001,False
+659233,"Will Bitcoin reach $200,000 in November?",BTC,700,725.0,96.4,16,7.0,700,100.0,0,680,0.001,False
+1082749,"Will Ethereum reach $6,000 in January?",ETH,700,728.0,96.0,20,5.0,700,100.0,0,681,0.001,False
+516865,"Will Bitcoin reach $130,000 by December 31, 2025?",BTC,4834,8804.0,54.9,1329,35.0,4834,100.0,1,4792,0.001,False
+1082781,"Will Bitcoin reach $100,000 in January?",BTC,730,732.0,99.6,2,3.0,730,100.0,0,698,0.001,False
+514368,"Will Bitcoin reach $110,000 in December?",BTC,679,695.0,97.6,5,14.0,679,100.0,0,639,0.001,False
+515539,"Bitcoin above $100,000 on December 20?",BTC,168,167.0,100.0,0,1.0,168,100.0,0,128,0.001,False
+514215,"Bitcoin above $98,000 on December 6?",BTC,170,169.0,100.0,0,1.0,170,100.0,0,126,0.999,True
+1473072,"Will Bitcoin dip to $65,000 in March?",BTC,693,692.0,100.0,0,1.0,693,100.0,0,693,0.999,True
+522036,"Bitcoin above $97,000 on February 14?",BTC,194,193.0,100.0,0,1.0,194,100.0,0,149,0.999,True
+516877,"Will Ethereum hit $6,000 by December 31?",ETH,3879,8786.0,44.1,1254,61.0,3879,100.0,2,3862,0.001,False
+513499,Will Bitcoin hit $100k today?,BTC,77,76.0,100.0,0,1.0,77,100.0,0,28,0.002,False
+516874,"Will Ethereum hit $10,000 by December 31?",ETH,5072,8798.0,57.6,1419,26.0,5072,100.0,0,5049,0.001,False
+687200,"Will Bitcoin reach $100,000 by December 31, 2025?",BTC,1060,1070.0,99.0,10,3.0,1060,100.0,0,1007,0.001,False
+255322,Will Bitcoin hit $250k in 2024?,BTC,3235,7193.0,45.0,901,101.0,3235,100.0,13,3197,0.001,False
+540408,Will Bitcoin dip to $90k in May?,BTC,704,751.0,93.6,29,10.0,704,100.0,0,650,0.001,False
+517192,"Bitcoin above $97,000 on January 10?",BTC,157,170.0,91.8,1,15.0,157,100.0,0,128,0.001,False
+574072,"Will Bitcoin reach $140,000 by December 31, 2025?",BTC,2503,3493.0,71.6,473,19.0,2503,100.0,0,2460,0.001,False
+1303357,"Will Ethereum reach $4,400 in February?",ETH,566,691.0,81.8,51,21.0,566,100.0,0,558,0.001,False
+1823776,"Will Bitcoin reach $80,000 in April?",BTC,695,698.0,99.4,1,5.0,695,100.0,0,663,0.001,False
+1473066,"Will Bitcoin reach $80,000 in March?",BTC,747,746.0,100.0,0,1.0,747,100.0,0,714,0.001,False
+516871,"Will Bitcoin dip to $70,000 by December 31, 2025?",BTC,3702,8790.0,42.1,1472,44.0,3702,100.0,4,3654,0.002,False
+1082793,"Will Bitcoin dip to $85,000 in January?",BTC,667,670.0,99.4,3,3.0,667,100.0,0,667,0.999,True
+519870,"Bitcoin above $105,000 on January 31?",BTC,172,182.0,94.0,1,12.0,172,100.0,0,128,0.999,True
+514371,"Will Bitcoin reach $90,000 in December?",BTC,664,695.0,95.4,19,14.0,664,100.0,0,624,0.001,False
+666217,"Will Bitcoin reach $120,000 by December 31, 2025?",BTC,1281,1358.0,94.3,64,5.0,1281,100.0,0,1234,0.001,False
+800432,"Will Bitcoin reach $95,000 by December 31, 2025?",BTC,706,708.0,99.6,2,3.0,706,100.0,0,649,0.001,False
+1823769,"Will Bitcoin reach $150,000 in April?",BTC,579,633.0,91.3,27,7.0,579,100.0,0,579,0.001,False
+620015,"Will Bitcoin dip to $80,000 by December 31, 2025?",BTC,1637,2175.0,75.2,204,19.0,1637,100.0,0,1582,0.001,False
+517082,"Will Bitcoin reach $110,000 by January 31, 2025?",BTC,666,708.0,93.9,10,16.0,666,100.0,0,611,0.001,False
+512662,"Will Bitcoin reach $105,000 in November?",BTC,450,470.0,95.5,2,12.0,450,100.0,0,395,0.001,False
+1303353,"Will Ethereum reach $5,000 in February?",ETH,628,698.0,89.8,35,10.0,628,100.0,0,617,0.001,False
+1345641,"Will Bitcoin reach $75,000 in February?",BTC,545,544.0,100.0,0,1.0,545,100.0,0,512,0.001,False
+512649,"Will Bitcoin reach $95,000 in November?",BTC,216,226.0,95.2,1,12.0,216,100.0,0,216,0.999,True
+574073,"Will Bitcoin reach $170,000 by December 31, 2025?",BTC,2236,3493.0,64.0,550,18.0,2236,100.0,0,2211,0.001,False
+516876,"Will Ethereum hit $7,000 by December 31?",ETH,3431,8789.0,39.0,1320,67.0,3431,100.0,5,3406,0.001,False
+1303384,"Will Bitcoin reach $85,000 in February?",BTC,688,701.0,98.0,8,4.0,688,100.0,0,668,0.001,False
+557770,Will Ethereum reach $4000 in July?,ETH,705,755.0,93.3,16,24.0,705,100.0,0,675,0.001,False
+1473074,"Will Bitcoin dip to $60,000 in March?",BTC,746,746.0,99.9,1,2.0,746,100.0,0,714,0.001,False
+1303400,"Will Bitcoin dip to $55,000 in February?",BTC,689,698.0,98.6,2,10.0,689,100.0,0,657,0.001,False
+1345690,"Will Bitcoin dip to $60,000 in February?",BTC,544,543.0,100.0,0,1.0,544,100.0,0,511,0.001,False
+514949,"Bitcoin above $100,000 on December 13?",BTC,170,169.0,100.0,0,1.0,170,100.0,0,126,0.999,True
+1082757,"Will Bitcoin reach $125,000 in January?",BTC,664,731.0,90.7,39,7.0,664,100.0,0,650,0.001,False
+502128,Will Ethereum hit $10k in 2024?,ETH,3180,5013.0,63.4,701,46.0,3180,100.0,2,3142,0.001,False
+515506,"Will Bitcoin reach $110,000 by March 31?",BTC,2231,2624.0,85.0,216,18.0,2231,100.0,0,2197,0.001,False
+519027,"Bitcoin above $103,000 on January 24?",BTC,158,157.0,100.0,0,1.0,158,100.0,0,126,0.999,True
+1082777,"Will Bitcoin reach $105,000 in January?",BTC,723,731.0,98.8,8,3.0,723,100.0,0,695,0.001,False
+1823779,"Will Bitcoin dip to $65,000 in April?",BTC,682,699.0,97.4,8,7.0,682,100.0,0,664,0.001,False
+1082796,"Will Bitcoin dip to $80,000 in January?",BTC,709,719.0,98.5,11,2.0,709,100.0,0,689,0.999,True
+1473075,"Will Bitcoin dip to $55,000 in March?",BTC,740,746.0,99.1,5,4.0,740,100.0,0,713,0.001,False
+526067,"Bitcoin above $84,000 on March 7?",BTC,167,166.0,100.0,0,1.0,167,100.0,0,127,0.999,True
+523483,"Bitcoin above $97,000 on February 21?",BTC,172,171.0,100.0,0,1.0,172,100.0,0,127,0.999,True
+576410,"Will Ethereum hit $17,000 by December 31?",ETH,2281,3318.0,68.7,465,14.0,2281,100.0,0,2271,0.001,False
+1473042,"Will Ethereum reach $4,000 in March?",ETH,706,746.0,94.5,26,5.0,706,100.0,0,688,0.001,False
+511582,"Will Bitcoin reach $90,000 in November?",BTC,268,292.0,91.5,8,11.0,268,100.0,0,268,0.999,True
+516349,Will Bitcoin hit $100k again in 2024?,BTC,186,198.0,93.5,1,14.0,186,100.0,0,145,0.001,False
+515502,"Will Bitcoin reach $200,000 by March 31?",BTC,2006,2616.0,76.7,315,18.0,2006,100.0,0,1980,0.001,False
+519040,"Ethereum above $3,400 on January 24?",ETH,157,157.0,99.4,1,2.0,157,100.0,0,125,0.001,False
+512660,"Will Ethereum reach $3,750 in November?",ETH,443,470.0,94.1,7,12.0,443,100.0,0,387,0.001,False
+514370,"Will Bitcoin reach $130,000 in December?",BTC,678,695.0,97.4,6,14.0,678,100.0,0,638,0.001,False
+687778,"Will Bitcoin reach $110,000 by December 31, 2025?",BTC,1012,1067.0,94.8,41,7.0,1012,100.0,0,966,0.001,False
+532869,Will Dogecoin reach $0.50 in April?,DOGE,394,722.0,54.5,82,37.0,0,,0,0,0.001,False
+516498,"Bitcoin above $94,000 on January 3?",BTC,158,173.0,90.8,1,17.0,158,100.0,0,116,0.999,True
+618952,Will Bitcoin reach $130k in October?,BTC,734,743.0,98.7,4,8.0,734,100.0,0,703,0.001,False
+1082772,"Will Bitcoin reach $110,000 in January?",BTC,711,731.0,97.1,15,6.0,711,100.0,0,689,0.001,False
+516117,"Bitcoin above $97,000 on December 27?",BTC,156,168.0,92.3,1,14.0,156,100.0,0,117,0.001,False
+516875,"Will Ethereum hit $8,000 by December 31?",ETH,3494,8789.0,39.7,1419,51.0,3494,100.0,5,3479,0.001,False
+659241,"Will Bitcoin reach $115,000 in November?",BTC,721,725.0,99.3,3,4.0,721,100.0,0,694,0.001,False
+1303403,"Will Bitcoin dip to $50,000 in February?",BTC,686,698.0,98.1,3,12.0,686,100.0,0,655,0.001,False
+552347,"Bitcoin above $103,000 on June 20?",BTC,159,170.0,93.0,6,8.0,159,100.0,0,121,0.999,True
+517081,"Will Bitcoin reach $120,000 by January 31, 2025?",BTC,661,707.0,93.4,16,15.0,661,100.0,0,605,0.001,False
+557762,Will Bitcoin reach $150K in July?,BTC,703,754.0,93.1,17,24.0,703,100.0,0,683,0.001,False
+548616,Will Bitcoin reach $115K in June?,BTC,708,754.0,93.8,17,11.0,708,100.0,0,661,0.001,False
+1473060,"Will Bitcoin reach $90,000 in March?",BTC,722,745.0,96.8,16,4.0,722,100.0,0,702,0.001,False
+522037,"Ethereum above $2,700 on February 14?",ETH,194,193.0,100.0,0,1.0,194,100.0,0,149,0.999,True
+574071,"Will Ethereum hit $14,000 by December 31?",ETH,1981,3491.0,56.7,513,32.0,1981,100.0,0,1981,0.001,False
+521147,"Bitcoin above $105,000 on February 7?",BTC,171,170.0,100.0,0,1.0,171,100.0,0,127,0.001,False
+618950,Will Bitcoin reach $150k in October?,BTC,713,743.0,95.8,16,8.0,713,100.0,0,692,0.001,False
+532807,Will Bitcoin reach $100k in April?,BTC,694,724.0,95.7,22,8.0,694,100.0,0,638,0.001,False
+584887,Will Bitcoin reach $200K in September?,BTC,646,704.0,91.6,36,9.0,646,100.0,0,636,0.001,False
+1082801,"Will Bitcoin dip to $75,000 in January?",BTC,703,732.0,95.9,24,4.0,703,100.0,0,671,0.001,False
+515557,"Will Bitcoin dip to $70,000 by March 31?",BTC,1593,2591.0,61.5,389,19.0,1593,100.0,0,1541,0.001,False
+514369,"Will Bitcoin reach $120,000 in December?",BTC,677,695.0,97.3,5,14.0,677,100.0,0,641,0.001,False
+516872,"Will Bitcoin dip to $50,000 by December 31, 2025?",BTC,3057,8803.0,34.7,1361,67.0,3057,100.0,8,3011,0.001,False
+519871,"Ethereum above $3,400 on January 31?",ETH,172,182.0,94.0,1,12.0,172,100.0,0,128,0.999,True
+540403,Will Bitcoin reach $125k in May?,BTC,719,744.0,96.5,8,10.0,719,100.0,0,671,0.001,False
+1303381,"Will Bitcoin reach $90,000 in February?",BTC,660,690.0,95.5,15,8.0,660,100.0,0,652,0.001,False
+1345680,"Will Bitcoin reach $80,000 in February?",BTC,542,542.0,99.8,1,2.0,542,100.0,0,512,0.001,False
+521166,"Will Bitcoin dip to $75,000 by February 28, 2025?",BTC,555,679.0,81.6,78,8.0,555,100.0,0,500,0.001,False
+523484,"Ethereum above $2,700 on February 21?",ETH,172,171.0,100.0,0,1.0,172,100.0,0,127,0.999,True
+540404,Will Bitcoin reach $115k in May?,BTC,725,752.0,96.3,10,10.0,725,100.0,0,670,0.001,False
+521165,"Will Bitcoin dip to $85,000 by February 28, 2025?",BTC,568,624.0,90.9,39,9.0,568,100.0,0,568,0.999,True
+1473053,"Will Bitcoin reach $100,000 in March?",BTC,680,740.0,91.8,38,9.0,680,100.0,0,671,0.001,False
+618977,Will Ethereum reach $5000 in October?,ETH,714,742.0,96.1,20,9.0,714,100.0,0,687,0.001,False
+558316,Will Bitcoin reach $200K in July?,BTC,615,735.0,83.6,47,24.0,615,100.0,0,599,0.001,False
+511534,"Will Ethereum reach $3,500 in November?",ETH,498,576.0,86.3,24,12.0,498,100.0,0,498,0.999,True
+1823775,"Will Bitcoin reach $85,000 in April?",BTC,684,692.0,98.7,9,2.0,684,100.0,0,662,0.001,False
+540401,Will Bitcoin reach $200k in May?,BTC,671,739.0,90.7,21,10.0,671,100.0,0,654,0.001,False
+1303410,"Will Bitcoin dip to $35,000 in February?",BTC,635,700.0,90.6,34,12.0,635,100.0,0,624,0.001,False
+1473063,"Will Bitcoin reach $85,000 in March?",BTC,733,745.0,98.3,13,2.0,733,100.0,0,706,0.001,False
+513709,"Bitcoin above $100,000 on November 29?",BTC,167,176.0,94.4,1,11.0,167,100.0,0,123,0.001,False
+1303358,"Will Bitcoin reach $125,000 in February?",BTC,627,700.0,89.4,31,12.0,627,100.0,0,621,0.001,False
+514251,Will Bitcoin hit $100k by Sunday?,BTC,108,107.0,100.0,0,1.0,108,100.0,0,52,0.001,False
+521164,"Will Bitcoin dip to $90,000 by February 28, 2025?",BTC,575,580.0,99.0,6,2.0,575,100.0,0,575,0.999,True
+548615,Will Bitcoin reach $120K in June?,BTC,713,755.0,94.3,14,10.0,713,100.0,0,666,0.001,False
+558317,Will Bitcoin reach $130K in July?,BTC,689,735.0,93.6,14,24.0,689,100.0,0,662,0.001,False
+1082763,"Will Bitcoin reach $120,000 in January?",BTC,669,731.0,91.4,38,6.0,669,100.0,0,653,0.001,False
+526068,"Ethereum above $2,300 on March 7?",ETH,167,166.0,100.0,0,1.0,167,100.0,0,127,0.001,False
+1473078,"Will Bitcoin dip to $50,000 in March?",BTC,704,745.0,94.4,27,8.0,704,100.0,0,694,0.001,False
+513706,Will Bitcoin hit $100k by Sunday?,BTC,75,84.0,88.2,1,11.0,75,100.0,0,29,0.001,False
+515503,"Will Bitcoin reach $150,000 by March 31?",BTC,1854,2618.0,70.8,389,18.0,1854,100.0,0,1822,0.001,False
+515505,"Will Bitcoin reach $120,000 by March 31?",BTC,1932,2622.0,73.7,387,19.0,1932,100.0,0,1895,0.001,False
+799384,"Will Bitcoin reach $105,000 by December 31, 2025?",BTC,689,707.0,97.3,16,4.0,689,100.0,0,640,0.001,False
+2007078,"Will the price of Bitcoin be above $78,000 on April 24?",BTC,161,217.0,73.9,25,10.0,161,100.0,0,72,0.001,False
+1082753,"Will Bitcoin reach $130,000 in January?",BTC,695,732.0,94.8,27,4.0,695,100.0,0,678,0.001,False
+1082805,"Will Bitcoin dip to $70,000 in January?",BTC,681,731.0,93.0,37,5.0,681,100.0,0,649,0.001,False
+618965,Will Bitcoin dip to $100k in October?,BTC,701,742.0,94.3,25,9.0,701,100.0,0,670,0.001,False
+526179,"Will Bitcoin dip to $75,000 by March 31?",BTC,739,756.0,97.6,10,10.0,739,100.0,0,684,0.001,False
+618978,Will Ethereum reach $4800 in October?,ETH,695,738.0,94.0,28,9.0,695,100.0,0,671,0.001,False
+516873,"Will Bitcoin dip to $20,000 by December 31, 2025?",BTC,3910,8789.0,44.5,1345,47.0,3910,100.0,3,3866,0.001,False
+1303397,"Will Bitcoin dip to $60,000 in February?",BTC,137,143.0,95.1,1,8.0,137,100.0,0,137,0.999,True
+540405,Will Bitcoin reach $110k in May?,BTC,487,505.0,96.2,10,9.0,487,100.0,0,487,0.999,True
+548614,Will Bitcoin reach $150K in June?,BTC,688,769.0,89.4,37,10.0,688,100.0,0,648,0.001,False
+517077,"Will Bitcoin reach $200,000 by January 31, 2025?",BTC,654,707.0,92.4,16,15.0,654,100.0,0,610,0.001,False
+562683,Will Bitcoin reach $125K in July?,BTC,482,506.0,95.1,2,24.0,482,100.0,0,482,0.001,False
+1303377,"Will Bitcoin reach $100,000 in February?",BTC,651,701.0,92.7,24,8.0,651,100.0,0,640,0.001,False
+618972,Will Ethereum reach $8000 in October?,ETH,687,742.0,92.5,35,9.0,687,100.0,0,668,0.001,False
+549517,Will the price of Bitcoin be greater than $109K on June,BTC,148,170.0,86.5,9,9.0,148,100.0,0,104,0.999,True
+517086,"Will Bitcoin dip to $85,000 by January 31, 2025?",BTC,643,708.0,90.7,31,15.0,643,100.0,0,592,0.001,False
+1473043,"Will Bitcoin reach $110,000 in March?",BTC,676,743.0,90.9,44,6.0,676,100.0,0,659,0.001,False
+518179,"Bitcoin above $95,000 on January 17?",BTC,159,167.0,94.6,1,10.0,159,100.0,0,124,0.999,True
+1473057,"Will Bitcoin reach $95,000 in March?",BTC,652,740.0,88.0,48,9.0,652,100.0,0,643,0.001,False
+532812,Will Bitcoin dip to $70k in April?,BTC,658,713.0,92.2,41,8.0,658,100.0,0,622,0.001,False
+659248,"Will Bitcoin dip to $80,000 in November?",BTC,665,714.0,93.0,36,4.0,665,100.0,0,634,0.001,False
+1303406,"Will Bitcoin dip to $45,000 in February?",BTC,670,699.0,95.7,20,5.0,670,100.0,0,641,0.001,False
+514367,"Will Bitcoin reach $105,000 in December?",BTC,322,321.0,100.0,0,1.0,322,100.0,0,322,0.999,True
