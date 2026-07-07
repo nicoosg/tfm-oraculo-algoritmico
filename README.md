@@ -24,7 +24,7 @@ El backtesting reproduce eventos reales del CLOB histórico de Polymarket sobre 
 ## Instalación
 
 ```bash
-git clone https://github.com/[usuario]/tfm-oraculo-algoritmico.git
+git clone https://github.com/nicoosg/tfm-oraculo-algoritmico.git
 cd tfm-oraculo-algoritmico
 pip install -r 03_Desarrollo/requirements.txt
 ```
