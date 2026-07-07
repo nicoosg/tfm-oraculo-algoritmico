@@ -4,15 +4,18 @@ SCRIPT 04 — MODELO AVELLANEDA-STOIKOV ADAPTADO A MERCADOS DE PREDICCION [0,1]
 Implementa el modelo A-S con las adaptaciones disenadas en Fase 3:
 
   Precio blend:      s(t) = alpha*p_BS + (1-alpha)*p_PM
-  Volatilidad:       sigma2 = s(t)*(1-s(t))
-  Precio reserva:    r(t) = s(t) - (q/q_max)*gamma*sigma2*(T-t)
-                             - eta*(q/q_max)*p_riesgo
+  Volatilidad:       sigma2 = s(t)*(1-s(t))   ← varianza Bernoulli (difusion Wright-Fisher)
+  Precio reserva:    r(t) = s(t) - (q/q_max)*gamma*sigma2*(T-t)        ← termino trayectoria
+                             - eta_eff*(q/q_max)*p_riesgo               ← termino resolucion binaria
+                     donde eta_eff = eta / (1 + (T-t)/T_TOTAL)
+                     T_TOTAL = primera hora del oracle (t_restante maximo del mercado)
+                     eta_eff crece de eta/2 al inicio hasta eta al vencimiento.
   Spread optimo:     delta = gamma*sigma2*(T-t) + (2/gamma)*ln(1+gamma/kappa)
   Cotizaciones:      bid = r_raw - delta/2,   ask = r_raw + delta/2
   Limites:           si bid_raw < p_min → bid suprimido (no se cotiza ese lado)
                      si ask_raw > 1-p_min → ask suprimido
                      Diferencia respecto al clip clasico: el lado desaparece (no queda fijado al floor).
-                     Esto permite a eta frenar compras cerca del vencimiento con inventario lleno.
+                     Esto permite a eta_eff frenar compras cerca del vencimiento con inventario lleno.
 
 Simulacion de fills (event-driven sobre trades reales de quant.parquet):
   - Si trade.price <= bid  →  fill de compra  (alguien vende a nuestro bid)
@@ -49,8 +52,8 @@ ALPHA            = 0.00     # H-015/H-016/H-017: alpha=0 (MM puro, sin señal BS
                              # alpha=0.25 era el valor exploratorio (Fase 4 inicial); degradacion 82% en test → descartado
 GAMMA            = 0.50     # H-021: aversion al riesgo — definitivo grid11 alpha=0 (Score_test=+121.84)
                              # gamma=2.00 era el optimo con alpha=0.25 (grid v5, 24/06/2026) — no valido con alpha=0
-ETA              = 0.030    # H-025: definitivo grid11 alpha=0 (Score_test=+121.84)
-                             # eta=0.150 era el optimo con alpha=0.25 (grid bordes, 24/06/2026)
+ETA              = 0.050    # H-025: recalibrado grid12 nueva formula (Score_train=+169.85, 30/06/2026)
+                             # eta=0.030 era el valor con formula OLD (sigma_30d^2, eta estatico)
 
 P_MIN            = 0.005    # H-020: definitivo grid11 — calibrado 0.005 (Score_test=+121.84)
                              # p_min=0.05 era operativo provisional; 0.005 da mejor resultado en test
@@ -114,10 +117,11 @@ def calcular_p_riesgo(s, q):
         return 0.0
 
 
-def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
+def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, t_total=None):
     """
     Calcula r (precio reserva), delta (spread), bid y ask.
 
+    t_total: duracion total del mercado en anos (primera fila oracle). Si None, usa t_restante.
     Devuelve dict con: r, delta, bid, ask, sigma2
     bid o ask pueden ser None si el modelo suprime ese lado (r_raw fuera de [p_min, 1-p_min]):
     - bid=None: el precio reserva indica que no queremos mas inventario largo
@@ -132,10 +136,15 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
     q_rel = q / Q_MAX  # posicion relativa [-1, 1]
     p_riesgo = calcular_p_riesgo(s, q)
 
+    # eta_eff crece de eta/2 al inicio (T-t=T_TOTAL) hasta eta al vencimiento (T-t=0)
+    # H-004: termino de riesgo de resolucion binaria con dependencia temporal
+    _t_total = t_total if (t_total is not None and t_total > 0) else t_restante
+    eta_eff = ETA / (1.0 + t_restante / _t_total)
+
     # Precio de reserva sin clip: se permite que baje de p_min para activar supresion de bid
     r_raw = (s
              - q_rel * GAMMA * sigma2 * t_restante
-             - ETA * q_rel * p_riesgo)
+             - eta_eff * q_rel * p_riesgo)
 
     # Spread optimo A-S: termino de aversion al riesgo + termino de liquidez.
     # kappa llega en trades/hora; t_restante esta en anos. Convertimos kappa a trades/ano
@@ -154,7 +163,7 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
 
     # H-020: suprimir lado si el precio reserva queda fuera del rango operativo.
     # Diferencia respecto al clip clasico: el lado desaparece en vez de fijarse al floor.
-    # Esto permite a eta actuar como freno de inventario cerca del vencimiento.
+    # Esto permite a eta_eff actuar como freno de inventario cerca del vencimiento.
     bid = None if bid_raw < P_MIN else max(P_MIN, min(1.0 - P_MIN, bid_raw))
     ask = None if ask_raw > 1.0 - P_MIN else max(P_MIN, min(1.0 - P_MIN, ask_raw))
 
@@ -164,7 +173,8 @@ def calcular_cotizaciones(s, sigma2, t_restante, q, kappa):
         return None
 
     r = float(np.clip(r_raw, P_MIN, 1.0 - P_MIN))  # solo para logging/registro
-    return {"r": r, "delta": delta, "bid": bid, "ask": ask, "sigma2": sigma2}
+    return {"r": r, "delta": delta, "bid": bid, "ask": ask, "sigma2": sigma2,
+            "eta_eff": eta_eff}
 
 
 # ---------------------------------------------------------------------------
@@ -245,6 +255,9 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
     if col_t is None:
         return None
 
+    # T_TOTAL: duracion total del mercado = maximo t_restante (primera hora del oracle)
+    t_total = float(df_o[col_t].max())
+
     # Preparar trades individuales
     if df_trades_mercado is not None and len(df_trades_mercado) > 0:
         df_t = df_trades_mercado.copy()
@@ -292,7 +305,7 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
             # else: mantener kappa anterior (H-022)
 
         # Calcular cotizaciones
-        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa)
+        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, t_total)
 
         if cot is None:
             filas.append({
@@ -346,7 +359,7 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                         fill_usdc   = fill_usdc_real
                         # Recalcular cotizaciones con nuevo q: impide que traders
                         # informados consecutivos se beneficien de cotizaciones obsoletas
-                        _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa)
+                        _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, t_total)
                         if _cot is None:
                             bid = ask = None
                             bid_activo = ask_activo = False
@@ -365,7 +378,7 @@ def simular_mercado(df_oracle, df_trades_mercado, market_id):
                         fill_lado   = "sell"
                         fill_precio = ask
                         fill_usdc   = fill_usdc_real
-                        _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa)
+                        _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, t_total)
                         if _cot is None:
                             bid = ask = None
                             bid_activo = ask_activo = False

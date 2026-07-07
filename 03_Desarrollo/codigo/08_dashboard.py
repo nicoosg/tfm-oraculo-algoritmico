@@ -29,7 +29,7 @@ _spec.loader.exec_module(_mod)
 TradingEngine = _mod.TradingEngine
 
 # ── Configuración ────────────────────────────────────────────────────────
-PARAMS_CALIB  = dict(alpha=0.00, gamma=0.50, eta=0.030, p_min=0.005, delta_min=0.02,
+PARAMS_CALIB  = dict(alpha=0.00, gamma=0.50, eta=0.050, p_min=0.005, delta_min=0.02,
                      t_cierre_h=48.0)
 VELOCIDAD_DEF = 30
 VELOCIDAD_MAX = 200
@@ -136,49 +136,71 @@ def sidebar() -> dict:
         alpha = st.slider(
             "α — Peso del oráculo Black-Scholes",
             0.0, 1.0, float(ss.params["alpha"]), 0.05,
-            help="α=0 → MM puro (precio de mercado como mid). α=1 → solo B-S.\n"
-                 "Calibrado: 0.0 (grid definitivo, Score test=+121.84).",
+            help="α=0 → MM puro (precio de mercado como mid). α=1 → solo señal B-S.\n"
+                 "Calibrado: 0.0. Score test: α=0 → +117.08 vs α=0.25 → +25.88.\n"
+                 "El oráculo B-S degrada el resultado en test (−78% vs −31%).",
         )
         gamma = st.slider(
             "γ — Aversión al riesgo de inventario",
             0.1, 5.0, float(ss.params["gamma"]), 0.05,
-            help="Mayor γ → spread más ancho, reserva más alejada del mid.\n"
-                 "Calibrado: 0.50 (grid definitivo).",
+            help="Controla cuánto se aleja el precio de reserva del mid cuando hay inventario.\n"
+                 "Mayor γ → spread más ancho, menor riesgo de acumular posición.\n"
+                 "Calibrado: 0.50 (grid γ×η sobre TRAIN 80%, σ²=s(1−s)).",
         )
         eta = st.slider(
-            "η — Penalización por inventario acumulado",
+            "η — Penalización por riesgo de resolución binaria",
             0.0, 0.5, float(ss.params["eta"]), 0.005,
-            help="Mayor η → la reserva huye del mid cuando acumulamos posición.\n"
-                 "Calibrado: 0.030 (grid definitivo).",
+            help="Penaliza el inventario según la probabilidad de pérdida al vencer (0 o 1).\n"
+                 "Se aplica como η_eff = η/(1 + (T−t)/T_total): crece de η/2 al inicio a η al vencer.\n"
+                 "Calibrado: 0.050 (grid γ×η sobre TRAIN 80%, fórmula nueva σ²=s(1−s)).",
         )
         delta_min = st.slider(
             "δ_min — Spread mínimo garantizado",
             0.005, 0.20, float(ss.params["delta_min"]), 0.005,
-            help="Floor del spread bid-ask. Evita cotizaciones degeneradas.\n"
-                 "Calibrado: 0.020 — óptimo confirmado desde ambos lados.",
+            help="Floor del spread bid-ask. Evita cotizaciones degeneradas cuando σ²→0 o κ→∞.\n"
+                 "Parámetro operativo (no del modelo). Calibrado: 0.020.",
         )
         p_min = st.slider(
             "p_min — Precio mínimo de cotización",
             0.001, 0.15, float(ss.params["p_min"]), 0.001,
-            help="No cotizamos bid < p_min ni ask > 1−p_min.\n"
-                 "Evita mercados casi resueltos. Calibrado: 0.005 (grid definitivo).",
+            help="Suprime el BID si bid_raw < p_min; suprime el ASK si ask_raw > 1−p_min.\n"
+                 "Evita cotizar en mercados casi resueltos (p≈0 o p≈1).\n"
+                 "Parámetro operativo (no del modelo). Calibrado: 0.005.",
         )
         t_cierre_h = st.slider(
             "Cierre inventario (horas antes del fin)",
             0.0, 168.0, float(ss.params.get("t_cierre_h", 48.0)), 12.0,
-            help="Cuando queden menos de N horas para el vencimiento, el bot solo "
-                 "cotiza el lado que REDUCE la posición abierta (cierre progresivo). "
-                 "0 = sin cierre forzado. Default: 48h.",
+            help="Cuando queden menos de N horas para el vencimiento, el bot solo cotiza\n"
+                 "el lado que REDUCE la posición abierta (cierre progresivo).\n"
+                 "0 = sin cierre forzado. Default histórico: 48h. Default live: 12h.",
         )
 
         params = dict(alpha=alpha, gamma=gamma, eta=eta,
                       delta_min=delta_min, p_min=p_min, t_cierre_h=t_cierre_h)
 
         if params == PARAMS_CALIB:
-            st.success("Parámetros calibrados (Grid definitivo α=0 — Score test +121.84)")
+            st.success("✓ Parámetros calibrados — grid γ×η TRAIN 80% | Score test α=0: +117.08")
         else:
             diffs = [k for k in PARAMS_CALIB if params[k] != PARAMS_CALIB[k]]
-            st.info(f"Params modificados: {', '.join(diffs)}")
+            st.info(f"Params modificados vs calibración: {', '.join(diffs)}")
+
+        with st.expander("📐 Fórmula del modelo (A-S adaptado a [0,1])"):
+            st.markdown("""
+**Precio de reserva:**
+```
+r(t) = s(t) − (q/Q_MAX)·γ·σ²(s)·(T−t)    ← T2: riesgo de trayectoria
+             − η_eff·(q/Q_MAX)·p_riesgo    ← T3: riesgo de resolución binaria
+```
+- **σ²(s) = s·(1−s)** — difusión de Bernoulli/Wright-Fisher; máxima en s=0.5, cero en certeza
+- **η_eff = η / (1 + (T−t)/T_total)** — crece de η/2 al inicio hasta η al vencer
+- **p_riesgo** = (1−s) si largo · s si corto · 0 si neutro
+
+**Spread óptimo:**
+```
+δ*(t) = γ·σ²(s)·(T−t) + (2/γ)·ln(1 + γ/κ)    [mín. δ_min]
+```
+T2 decrece y T3 crece al acercarse el vencimiento; el ajuste total permanece estable (~1.5%).
+            """)
 
         if modo == "Live":
             st.divider()
@@ -518,11 +540,22 @@ def fase_setup_historico(params):
         f"**{row_sel['pnl_scaled']:+.2f} USDC**"
     )
 
-    if params != PARAMS_CALIB:
-        st.info(
-            "Los parámetros difieren de los calibrados. "
-            "Se re-simulará con tus valores y los trades reales del mercado."
-        )
+    with st.expander("⚙️ Parámetros activos en esta simulación", expanded=(params != PARAMS_CALIB)):
+        c1, c2, c3, c4, c5 = st.columns(5)
+        c1.metric("γ (inventario)", f"{params['gamma']:.2f}",
+                  delta="↑ spread" if params['gamma'] > PARAMS_CALIB['gamma']
+                        else ("↓ spread" if params['gamma'] < PARAMS_CALIB['gamma'] else None))
+        c2.metric("η (resolución)", f"{params['eta']:.3f}",
+                  delta="↑ penaliz." if params['eta'] > PARAMS_CALIB['eta']
+                        else ("↓ penaliz." if params['eta'] < PARAMS_CALIB['eta'] else None))
+        c3.metric("δ_min (spread floor)", f"{params['delta_min']:.3f}")
+        c4.metric("p_min (borde activo)", f"{params['p_min']:.3f}")
+        c5.metric("α (oráculo B-S)", f"{params['alpha']:.2f}",
+                  delta="MM puro ✓" if params['alpha'] == 0.0 else "señal B-S activa")
+        if params != PARAMS_CALIB:
+            diffs = {k: (PARAMS_CALIB[k], params[k]) for k in PARAMS_CALIB if params[k] != PARAMS_CALIB[k]}
+            lines = [f"- **{k}**: calibrado={v[0]} → actual={v[1]}" for k, v in diffs.items()]
+            st.warning("Parámetros modificados vs calibración:\n" + "\n".join(lines))
 
     col_btn, _ = st.columns([1, 4])
     with col_btn:

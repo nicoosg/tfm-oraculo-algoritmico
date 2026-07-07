@@ -187,6 +187,7 @@ def parsear_pregunta(pregunta, end_date=None):
     palabras_below = [
         "below", "drop below", "fall below", "under",
         "less than", "not reach", "fail to reach",
+        "dip to", "dip below",
     ]
     direccion = "below" if any(w in q for w in palabras_below) else "above"
 

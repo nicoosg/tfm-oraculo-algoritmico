@@ -1,0 +1,14 @@
+,TRAIN α=0,TEST  α=0,TRAIN α=0.25,TEST  α=0.25
+N mercados,116,30,116,30
+PnL medio (USDC),169.45,123.35,138.23,62.3
+PnL mediana (USDC),127.48,32.62,95.3,2.14
+PnL total (USDC),19656.3,3700.57,16034.56,1869.15
+CVaR 10% (USDC),0.39,-6.27,-21.19,-36.43
+Score (PnL+CVaR),169.85,117.08,117.04,25.88
+% mercados positivos,95.7%,86.7%,85.3%,63.3%
+Max drawdown (USDC),96.8,35.38,96.8,70.09
+Calmar ratio,1.75,3.49,1.43,0.89
+IR local,0.2501,0.1971,0.2151,0.0993
+Fills medio,2353.0,1595.0,1902.0,825.0
+Ratio buy/(buy+sell),0.499,0.499,0.499,0.5
+% horas activas,95.8%,98.1%,95.8%,98.1%

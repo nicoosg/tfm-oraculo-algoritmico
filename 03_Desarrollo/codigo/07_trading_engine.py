@@ -135,7 +135,7 @@ class TradingEngine:
         fichero: str,
         alpha: float = 0.00,
         gamma: float = 0.50,
-        eta: float = 0.030,
+        eta: float = 0.050,
         p_min: float = 0.005,
         delta_min: float = 0.02,
         t_cierre_h: float = T_CIERRE_H_DEF,
@@ -157,6 +157,8 @@ class TradingEngine:
         col_t = next((c for c in df_oracle.columns if "restante" in c.lower()), None)
         if col_t is None:
             return None
+
+        t_total = float(df_oracle[col_t].max())
 
         # Trades de este mercado
         if df_trades_global is not None:
@@ -201,7 +203,7 @@ class TradingEngine:
                 continue
 
             bid, ask, r, delta = self._cotizar(s, sigma2, t_rest, q, kappa,
-                                               gamma, eta, p_min, delta_min)
+                                               gamma, eta, p_min, delta_min, t_total)
 
             # Cierre progresivo de inventario cerca del vencimiento:
             # solo cotizar el lado que REDUCE la posición abierta
@@ -238,7 +240,8 @@ class TradingEngine:
                             q    += qty;  cash -= bid * qty
                             fill_lado = "buy"; fill_precio = bid; fill_usdc = qty
                             bid, ask, r, delta = self._cotizar(
-                                s, sigma2, t_rest, q, kappa, gamma, eta, p_min, delta_min)
+                                s, sigma2, t_rest, q, kappa, gamma, eta, p_min, delta_min,
+                                t_total)
                             bid_act = bid is not None and q < self.q_max and s >= p_min
                             ask_act = ask is not None and q > -self.q_max and s <= 1 - p_min
 
@@ -248,7 +251,8 @@ class TradingEngine:
                             q    -= qty;  cash += ask * qty
                             fill_lado = "sell"; fill_precio = ask; fill_usdc = qty
                             bid, ask, r, delta = self._cotizar(
-                                s, sigma2, t_rest, q, kappa, gamma, eta, p_min, delta_min)
+                                s, sigma2, t_rest, q, kappa, gamma, eta, p_min, delta_min,
+                                t_total)
                             bid_act = bid is not None and q < self.q_max and s >= p_min
                             ask_act = ask is not None and q > -self.q_max and s <= 1 - p_min
 
@@ -281,11 +285,14 @@ class TradingEngine:
         df = self._descomponer_pnl(df, col_s="s")
         return df
 
-    def _cotizar(self, s, sigma2, t_rest, q, kappa, gamma, eta, p_min, delta_min):
+    def _cotizar(self, s, sigma2, t_rest, q, kappa, gamma, eta, p_min, delta_min,
+                 t_total=None):
         """Calcula r, delta, bid, ask con parámetros dados."""
         q_rel    = q / self.q_max
         p_riesgo = (1 - s) if q > 0 else (s if q < 0 else 0.0)
-        r_raw    = s - q_rel * gamma * sigma2 * t_rest - eta * q_rel * p_riesgo
+        _t_total = t_total if (t_total is not None and t_total > 0) else t_rest
+        eta_eff  = eta / (1.0 + t_rest / _t_total)
+        r_raw    = s - q_rel * gamma * sigma2 * t_rest - eta_eff * q_rel * p_riesgo
 
         kappa_year = kappa * 8760.0
         delta_raw  = gamma * sigma2 * t_rest + (2.0/gamma) * np.log(1 + gamma/kappa_year)
@@ -336,12 +343,15 @@ class TradingEngine:
 
     def cotizar_ahora(
         self, p_pm: float, t_restante: float, q: float, kappa: float,
-        alpha: float = 0.00, gamma: float = 0.50, eta: float = 0.030,
+        alpha: float = 0.00, gamma: float = 0.50, eta: float = 0.050,
         p_min: float = 0.005, delta_min: float = 0.02,
         t_cierre_h: float = T_CIERRE_H_DEF,
         p_bs: float | None = None,
+        t_total: float | None = None,
     ) -> dict:
-        """Calcula cotizaciones para un instante del modo live."""
+        """Calcula cotizaciones para un instante del modo live.
+        t_total: duracion total del mercado en anos. Si None, se usa t_restante (eta_eff=eta/2).
+        """
         s = (alpha * p_bs + (1 - alpha) * p_pm if p_bs is not None else p_pm)
         # El oráculo BS solo puede SUBIR nuestra estimación de fair value, nunca bajarla
         # por debajo del precio de mercado: evita cotizar ambos lados por debajo del mid real.
@@ -352,7 +362,7 @@ class TradingEngine:
         if sigma2 <= 0 or kappa <= 0 or t_restante < T_MIN_ANIOS:
             return {"s": s, "r": None, "bid": None, "ask": None, "delta": None}
         bid, ask, r, delta = self._cotizar(s, sigma2, t_restante, q, kappa,
-                                           gamma, eta, p_min, delta_min)
+                                           gamma, eta, p_min, delta_min, t_total)
         # Cierre progresivo de inventario cerca del vencimiento
         t_cierre_anios = t_cierre_h / 8760.0
         if t_restante < t_cierre_anios and q != 0:

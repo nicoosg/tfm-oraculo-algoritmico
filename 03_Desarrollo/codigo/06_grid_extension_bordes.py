@@ -76,14 +76,17 @@ def calcular_p_riesgo(s, q):
     return 0.0
 
 
-def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min, delta_min):
+def calcular_cotizaciones(s, sigma2, t_restante, q, kappa, gamma, eta, p_min, delta_min,
+                          t_total=None):
     if t_restante < T_MIN_ANIOS or t_restante > T_MAX_ANIOS:
         return None
     if sigma2 <= 0 or kappa <= 0:
         return None
     q_rel    = q / Q_MAX
     p_riesgo = calcular_p_riesgo(s, q)
-    r_raw = s - q_rel * gamma * sigma2 * t_restante - eta * q_rel * p_riesgo
+    _t_total = t_total if (t_total is not None and t_total > 0) else t_restante
+    eta_eff  = eta / (1.0 + t_restante / _t_total)
+    r_raw = s - q_rel * gamma * sigma2 * t_restante - eta_eff * q_rel * p_riesgo
     kappa_year = kappa * 8760.0
     delta_raw = gamma * sigma2 * t_restante + (2.0 / gamma) * np.log(1.0 + gamma / kappa_year)
     delta = max(delta_raw, delta_min)
@@ -111,6 +114,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
     p_bs_arr   = df_o['precio_bs'].values if 'precio_bs' in df_o.columns else np.full(len(df_o), np.nan)
     p_pm_arr   = df_o['precio_yes'].values
     t_rest_arr = df_o[col_t].values
+    t_total    = float(np.nanmax(t_rest_arr))
     hora_ns    = np.int64(3_600_000_000_000)
     ventana_ns = np.int64(KAPPA_VENTANA_H * 3_600_000_000_000)
 
@@ -161,7 +165,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
             if n_ventana >= KAPPA_MIN_TRADES:
                 kappa = n_ventana / KAPPA_VENTANA_H
 
-        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min)
+        cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min, t_total)
         if cot is None:
             pnl_serie.append(cash + q * s)
             continue
@@ -182,7 +186,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
                     fill = min(TAM_ORDEN, Q_MAX - q)
                     q += fill; cash -= bid * fill
                     n_fills_buy += 1
-                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min)
+                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min, t_total)
                     if _cot is None:
                         bid = ask = None
                     else:
@@ -191,7 +195,7 @@ def simular_mercado(df_oracle, df_trades_mercado, gamma, eta, kappa_fallback, p_
                     fill = min(TAM_ORDEN, Q_MAX + q)
                     q -= fill; cash += ask * fill
                     n_fills_sell += 1
-                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min)
+                    _cot = calcular_cotizaciones(s, sigma2, float(t_rest), q, kappa, gamma, eta, p_min, delta_min, t_total)
                     if _cot is None:
                         bid = ask = None
                     else:
